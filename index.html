@@ -23,6 +23,7 @@
   <link href="assets/css/vertical.css" rel="stylesheet">
   <link href="assets/css/monitoreo.css" rel="stylesheet">
   <link href="assets/css/admin.css" rel="stylesheet">
+  <link href="assets/css/gestos.css" rel="stylesheet">
 </head>
 <body>
   <a class="visually-hidden-focusable skip-link" href="#zonaControl">Saltar al control</a>
@@ -43,6 +44,10 @@
         <button type="button" class="vista-tab activa" role="tab" id="tabControl" data-vista="control"
                 aria-selected="true" aria-controls="vistaControl">
           <i class="bi bi-joystick" aria-hidden="true"></i><span>Control</span>
+        </button>
+        <button type="button" class="vista-tab" role="tab" id="tabGestos" data-vista="gestos"
+                aria-selected="false" aria-controls="vistaGestos" tabindex="-1" hidden>
+          <i class="bi bi-hand-index-thumb" aria-hidden="true"></i><span>Gestos</span>
         </button>
         <button type="button" class="vista-tab" role="tab" id="tabMonitoreo" data-vista="monitoreo"
                 aria-selected="false" aria-controls="vistaMonitoreo" tabindex="-1">
@@ -219,6 +224,66 @@
         </section>
       </div>
     </div>
+
+    <!-- ===================== VISTA GESTOS (práctica 5.1 integrada) ===================== -->
+    <section class="gestos" id="vistaGestos" role="tabpanel" aria-labelledby="tabGestos" hidden>
+      <!-- Cámara -->
+      <article class="panel g-camara" aria-labelledby="gTituloCamara">
+        <div class="g-encabezado">
+          <h2 id="gTituloCamara" class="panel-title mb-0"><i class="bi bi-camera-reels" aria-hidden="true"></i> Control por gestos · 21 puntos por mano</h2>
+          <span class="g-estado" id="gEstado" role="status" aria-live="polite">DESARMADO</span>
+        </div>
+        <div class="g-visor" id="gVisor">
+          <video id="gVideo" playsinline muted aria-label="Vista de la cámara (espejo)"></video>
+          <canvas id="gLienzo" aria-hidden="true"></canvas>
+          <p class="g-visor-mensaje" id="gVisorMensaje" role="status" aria-live="polite">Cámara cerrada</p>
+        </div>
+        <div class="g-controles">
+          <button type="button" class="btn btn-light" id="gBtnCamara" aria-pressed="false"><i class="bi bi-camera-video" aria-hidden="true"></i> Iniciar cámara</button>
+          <button type="button" class="btn btn-outline-info" id="gBtnCalibrar" disabled><i class="bi bi-bullseye" aria-hidden="true"></i> Calibrar</button>
+          <button type="button" class="btn btn-outline-warning" id="gBtnEnvio" aria-pressed="false" disabled><i class="bi bi-send" aria-hidden="true"></i> Habilitar envío</button>
+          <button type="button" class="btn g-btn-detener" id="gBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> DETENER</button>
+        </div>
+        <p class="small text-secondary mb-1" id="gCalibracion">Sin calibrar: abre la cámara y presiona «Calibrar» con la mano izquierda abierta, a media altura y quieta.</p>
+        <p class="small text-warning mb-0" id="gFaltas" aria-live="polite"></p>
+        <p class="g-nota"><i class="bi bi-shield-check" aria-hidden="true"></i> El video solo se procesa en este navegador. Gestos y joystick son fuentes exclusivas: al salir de esta pestaña se envía DETENER y se apaga la cámara.</p>
+      </article>
+
+      <!-- Gesto → comando -->
+      <article class="panel" aria-labelledby="gTituloGesto">
+        <h2 id="gTituloGesto" class="panel-title"><i class="bi bi-hand-index-thumb" aria-hidden="true"></i> Gesto → comando</h2>
+        <dl class="g-datos">
+          <div><dt><span class="g-punto izq"></span>Mano izquierda</dt><dd id="gIzq">—</dd></div>
+          <div><dt><span class="g-punto der"></span>Mano derecha</dt><dd id="gDer">—</dd></div>
+          <div class="ancho"><dt>Gesto candidato</dt><dd class="g-candidato" id="gCandidato">—</dd>
+            <div class="g-barra" aria-hidden="true"><div id="gBarra"></div></div>
+            <small class="text-secondary" id="gMotivo">Cámara cerrada</small></div>
+          <div class="ancho"><dt>Movimiento activo</dt><dd id="gActivo">Ninguno</dd></div>
+          <div class="ancho"><dt>1 · Comando solicitado</dt><dd id="gCmdSolicitado">—</dd></div>
+          <div class="ancho"><dt>2 · Aceptación HTTP</dt><dd id="gCmdHttp">—</dd></div>
+          <div class="ancho"><dt>3 · Último evento WSS</dt><dd id="gCmdEvento">—</dd></div>
+        </dl>
+        <details class="g-leyenda">
+          <summary>Ver los 12 gestos</summary>
+          <ul>
+            <li><b>Izquierda</b> · subir la mano → Avanzar</li>
+            <li><b>Izquierda</b> · bajar la mano → Retroceder</li>
+            <li><b>Izquierda</b> · inclinar a la izquierda (&gt; 25°) → Girar izquierda</li>
+            <li><b>Izquierda</b> · inclinar a la derecha (&gt; 25°) → Girar derecha</li>
+            <li><b>Derecha</b> · solo índice → Subir pala</li>
+            <li><b>Derecha</b> · índice + medio → Bajar pala</li>
+            <li><b>Derecha</b> · índice + medio + anular → Giro pala izq.</li>
+            <li><b>Derecha</b> · solo meñique → Giro pala der.</li>
+            <li><b>Derecha</b> · índice + meñique → Sonido</li>
+            <li><b>Derecha</b> · pellizco pulgar–índice → Luz LED</li>
+            <li><b>Ambas</b> · dos puños → DETENER</li>
+            <li>Mano abierta → Neutral (no envía nada)</li>
+          </ul>
+        </details>
+        <h3 class="g-subtitulo">Registro</h3>
+        <ol class="g-consola" id="gConsola" aria-live="polite"></ol>
+      </article>
+    </section>
 
     <!-- ===================== VISTA MONITOREO ===================== -->
     <section class="monitoreo" id="vistaMonitoreo" role="tabpanel" aria-labelledby="tabMonitoreo" hidden>

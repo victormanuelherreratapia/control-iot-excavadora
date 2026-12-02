@@ -1,5 +1,5 @@
 // =====================================================================
-// Clase ServicioComandos: servicio ÚNICO de envío (joystick y botones)
+// Clase ServicioComandos: servicio ÚNICO de envío (joystick, botones y gestos)
 // - Valida contra el catálogo real de la API
 // - Una solicitud a la vez; en ráfagas solo se envía la más reciente
 // - DETENER tiene prioridad: salta la cola y cancela la DEMO si existe
@@ -47,15 +47,14 @@ export class ServicioComandos {
   async solicitar(nombre, fuente = "botón") {
     if (!this.#catalogo.has(nombre)) {
       this.#ui.aviso(`El comando ${nombre} no está en el catálogo del vehículo.`, "error");
-      return;
+      return false;
     }
     if (nombre === COMANDO_DETENER) {
-      await this.#detener(fuente);
-      return;
+      return this.#detener(fuente);
     }
     if (this.#demoActiva()) {
       this.#ui.aviso("Hay una DEMO en ejecución: cancélala o pulsa DETENER.", "alerta");
-      return;
+      return false;
     }
     if (this.#enVuelo) {          // evita ráfagas: se conserva solo la orden más reciente
       this.#pendiente = { nombre, fuente };
@@ -63,12 +62,13 @@ export class ServicioComandos {
     }
     this.#enVuelo = true;
     try {
-      await this.#enviar(nombre, fuente);
+      const ok = await this.#enviar(nombre, fuente);
       while (this.#pendiente && !this.#demoActiva()) {
         const p = this.#pendiente;
         this.#pendiente = null;
         await this.#enviar(p.nombre, p.fuente);
       }
+      return ok;      // true = HTTP 200 · false = rechazada · undefined = reemplazada por otra
     } finally {
       this.#enVuelo = false;
       this.#pendiente = null;
@@ -96,17 +96,19 @@ export class ServicioComandos {
       const r = await this.#api.moverIndividual(cmd.id_comando);
       if (miSecuencia !== this.#secuencia) {         // otra orden (o DETENER) la reemplazó
         this.#ui.limpiarBoton(nombre);
-        return;
+        return undefined;
       }
       this.#ui.fijarEtapa("api", "ok");
       this.#ui.marcarBoton(nombre, "is-aceptado");
       this.#esperarEvento(miSecuencia, cmd, r?.evento?.timestamp, desde);
+      return true;
     } catch (e) {
       if (miSecuencia !== this.#secuencia) {
         this.#ui.limpiarBoton(nombre);
-        return;
+        return undefined;
       }
       this.#manejarError(e, nombre);
+      return false;
     }
   }
 
@@ -135,12 +137,14 @@ export class ServicioComandos {
           throw e;
         }
       }
-      if (miSecuencia !== this.#secuencia) return;
+      if (miSecuencia !== this.#secuencia) return undefined;
       this.#ui.fijarEtapa("api", "ok");
       this.#esperarEvento(miSecuencia, cmd, r?.evento?.timestamp, desde);
+      return true;
     } catch (e) {
-      if (miSecuencia !== this.#secuencia) return;
+      if (miSecuencia !== this.#secuencia) return undefined;
       this.#manejarError(e, COMANDO_DETENER);
+      return false;
     }
   }
 

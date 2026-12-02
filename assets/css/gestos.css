@@ -1,0 +1,85 @@
+/* =====================================================================
+   Vista GESTOS (práctica 5.1 integrada en CONTROL)
+   ===================================================================== */
+body.vista-gestos .zona-control,
+body.vista-gestos .status-note { display: none !important; }
+.gestos[hidden] { display: none !important; }
+
+.gestos { display: grid; gap: .75rem; margin-top: .75rem; grid-template-columns: 1fr; }
+@media (min-width: 992px) {
+  .gestos { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+}
+.gestos .panel { margin: 0; }
+
+.g-encabezado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
+.g-estado {
+  font-family: "Barlow Condensed", sans-serif; font-weight: 700; letter-spacing: 1px;
+  padding: .2rem .7rem; border-radius: 999px; border: 2px solid var(--texto-sec); color: var(--texto-sec);
+}
+.g-estado[data-estado="LOCAL"]    { border-color: #4fc3f7; color: #4fc3f7; }
+.g-estado[data-estado="ARMADO"]   { border-color: var(--verde); background: var(--verde); color: #0b2a17; }
+.g-estado[data-estado="ENVIANDO"] { border-color: var(--amarillo); background: var(--amarillo); color: #111; }
+.g-estado[data-estado="ERROR"]    { border-color: var(--rojo); background: var(--rojo); color: #fff; }
+
+/* Visor: video y canvas con la misma relación de aspecto */
+.g-visor { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 12px; overflow: hidden; }
+.g-visor video, .g-visor canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.g-visor video { transform: scaleX(-1); }      /* espejo */
+.g-visor-mensaje {
+  position: absolute; inset: auto 0 0 0; margin: 0; padding: .6rem .8rem; text-align: center;
+  background: rgba(0, 0, 0, .65); color: var(--texto); font-size: .9rem;
+}
+.g-visor-mensaje[hidden] { display: none; }
+
+.g-controles { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0 .5rem; }
+.g-controles .btn { flex: 1 1 140px; min-height: 46px; font-weight: 600; }
+#gBtnEnvio.armado { background: var(--verde); border-color: var(--verde); color: #0b2a17; }
+#gBtnCalibrar.calibrada { border-color: var(--verde); color: var(--verde); }
+.g-btn-detener {
+  background: var(--rojo); color: #fff; border: 3px solid #ffd2d3; font-family: "Barlow Condensed", sans-serif;
+  font-size: 1.2rem; letter-spacing: 1px;
+}
+.g-btn-detener:hover, .g-btn-detener:focus { background: #c93a3f; color: #fff; }
+.g-nota { font-size: .75rem; color: var(--texto-sec); margin: .6rem 0 0; }
+
+/* Gesto → comando */
+.g-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .7rem; margin: 0; }
+.g-datos > div { background: var(--panel-2); border-radius: 10px; padding: .45rem .65rem; min-width: 0; }
+.g-datos .ancho { grid-column: 1 / -1; }
+.g-datos dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .5px; color: var(--texto-sec); font-weight: 500; }
+.g-datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.g-candidato { font-family: "Barlow Condensed", sans-serif; font-size: 1.6rem; color: var(--amarillo); }
+.g-candidato[data-tipo="DETENER"], .g-candidato[data-tipo="CONFLICTO"] { color: var(--rojo); }
+.g-candidato[data-tipo="NEUTRAL"], .g-candidato[data-tipo="SIN_MANOS"] { color: var(--texto-sec); }
+.g-barra { height: 6px; background: #101216; border-radius: 3px; margin: .3rem 0; overflow: hidden; }
+.g-barra > div { height: 100%; width: 0; background: var(--amarillo); transition: width .08s linear; }
+.g-punto { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; }
+.g-punto.izq { background: #4fc3f7; } .g-punto.der { background: var(--amarillo); }
+#gCmdSolicitado[data-tipo="local"] { color: #4fc3f7; }
+#gCmdHttp[data-tipo="ok"], #gCmdEvento[data-tipo="ok"] { color: var(--verde); }
+#gCmdHttp[data-tipo="error"] { color: var(--rojo); }
+
+.g-leyenda { margin-top: .7rem; font-size: .85rem; }
+.g-leyenda summary { cursor: pointer; color: var(--amarillo); font-weight: 600; }
+.g-leyenda ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.g-subtitulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; color: var(--texto-sec); margin: .8rem 0 .3rem; }
+.g-consola { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; font-family: ui-monospace, Consolas, monospace; font-size: .75rem; }
+.g-consola li { padding: .15rem .3rem; border-bottom: 1px solid #23262c; }
+.g-consola time { color: var(--texto-sec); }
+.g-consola li[data-tipo="ok"] { color: var(--verde); }
+.g-consola li[data-tipo="error"] { color: var(--rojo); }
+.g-consola li[data-tipo="alerta"] { color: var(--ambar); }
+.g-consola li[data-tipo="solicitud"] { color: var(--amarillo); }
+
+@media (max-width: 575px) {
+  .g-controles .btn { flex: 1 1 45%; }
+  .g-btn-detener { flex-basis: 100% !important; }
+}
+@media (prefers-reduced-motion: reduce) { .g-barra > div { transition: none; } }
+
+/* Pantallas fijas (escritorio horizontal y celular): la vista GESTOS sí se desplaza */
+body.vista-gestos .aviso-girar { display: none !important; }
+@media (orientation: landscape) and (min-width: 576px),
+       (orientation: portrait) and (max-width: 600px) {
+  body.vista-gestos main { overflow-y: auto !important; scrollbar-width: none; }
+}

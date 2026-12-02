@@ -1,5 +1,5 @@
 // =====================================================================
-// Clase Navegacion: pestañas CONTROL / MONITOREO / ADMINISTRACIÓN dentro
+// Clase Navegacion: pestañas CONTROL / GESTOS / MONITOREO / ADMINISTRACIÓN dentro
 // de la misma página. No recarga el documento ni crea otra conexión WSS:
 // solo cambia la vista visible. La vista queda en la dirección (#monitoreo)
 // para poder recargar sin perderla.
@@ -7,7 +7,7 @@
 // real está en FastAPI (ocultar un botón no protege una API).
 // =====================================================================
 
-const PANELES = { monitoreo: "vistaMonitoreo", administracion: "vistaAdmin" };
+const PANELES = { gestos: "vistaGestos", monitoreo: "vistaMonitoreo", administracion: "vistaAdmin" };
 
 export class Navegacion {
   #botones;
@@ -39,6 +39,7 @@ export class Navegacion {
     if (!disponibles.includes(vista)) vista = disponibles[0] ?? "control";
     if (vista === this.#actual) return;
     this.#actual = vista;
+    document.body.classList.toggle("vista-gestos", vista === "gestos");
     document.body.classList.toggle("vista-monitoreo", vista === "monitoreo");
     document.body.classList.toggle("vista-administracion", vista === "administracion");
     for (const [nombre, id] of Object.entries(PANELES)) {
@@ -57,7 +58,7 @@ export class Navegacion {
 
   #desdeHash() {
     const h = location.hash.replace("#", "");
-    return ["control", "monitoreo", "administracion"].includes(h) ? h : "control";
+    return ["control", "gestos", "monitoreo", "administracion"].includes(h) ? h : "control";
   }
 
   // Flechas izquierda/derecha entre pestañas (patrón accesible de tablist)

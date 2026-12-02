@@ -1,4 +1,4 @@
-# Excavadora IoT · Control, Monitoreo y Administración
+# Excavadora IoT · Control, Gestos, Monitoreo y Administración
 
 Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **administrar comercialmente** vehículos IoT. Permite controlar una excavadora IoT (joystick virtual, botones táctiles, paro de emergencia y DEMO) y **monitorear** en tiempo real sus últimos movimientos, consumiendo la API REST y el WebSocket (WSS) desplegados en AWS con Amazon RDS.
 
@@ -6,6 +6,7 @@ Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **
 
 **Sitio publicado:** https://victormanuelherreratapia.github.io/control-iot-excavadora/
 **Monitoreo directo:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#monitoreo
+**Control por gestos:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#gestos
 
 ## Tecnologías
 HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetch API + async/await · WebSocket nativo · GitHub Pages
@@ -14,10 +15,32 @@ HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetc
 | Vista | Contenido |
 |---|---|
 | **CONTROL** (práctica 4.1) | Joystick, botones, mantener presionado, paro de emergencia con torreta y DEMO |
+| **GESTOS** (práctica 5.1) | Cámara + MediaPipe Hand Landmarker (21 puntos × 2 manos): los gestos se convierten en los mismos comandos del catálogo |
 | **MONITOREO** (práctica 4.2) | Tarjeta del último movimiento con fecha y hora reales, y tabla de los últimos 10 movimientos individuales |
 | **ADMINISTRACIÓN** (práctica 4.3) | Dashboard, unidades, clientes, modelos, demos de fábrica, invitados y auditoría. Para el Usuario es **Mi cuenta**: Mis vehículos, soporte y demos privadas |
 
-Las tres vistas están en la misma página y comparten **una sola conexión WSS**. Los 3 indicadores (WebSocket, API AWS y Amazon RDS) se ven en todas.
+Las vistas están en la misma página y comparten **una sola conexión WSS**. Los 3 indicadores (WebSocket, API AWS y Amazon RDS) se ven en todas.
+
+## Práctica 5.1 · Control por gestos (visión por computadora)
+Integración en CONTROL de la aplicación de laboratorio [practica-5-1-cv-iot](https://github.com/victormanuelherreratapia/practica-5-1-cv-iot).
+
+```
+Cámara (solo en el navegador) → RastreadorManos (21 pts × 2 manos) → evaluarGesto (función pura)
+  → ControladorComandos (filtro 250 ms, arbitraje, seguridad)
+  → ServicioComandos de CONTROL: POST /api/v1/movimientos/individual (misma sesión y catálogo)
+  ← evento MOVIMIENTO_INDIVIDUAL por la MISMA conexión WSS
+```
+
+| Mano | Gesto | Comando |
+|---|---|---|
+| Izquierda | Subir / bajar la mano (desde la posición calibrada) | AVANZAR / RETROCEDER |
+| Izquierda | Inclinar a la izquierda / derecha (> 25°) | GIRAR_IZQUIERDA / GIRAR_DERECHA |
+| Derecha | Solo índice · índice + medio | SUBIR_BRAZO · BAJAR_BRAZO |
+| Derecha | Índice + medio + anular · solo meñique | ABRIR_PALA · CERRAR_PALA |
+| Derecha | Índice + meñique · pellizco pulgar–índice | SONIDO · LED |
+| Ambas | Dos puños | **DETENER** |
+
+Mano abierta = neutral. **Fuente exclusiva:** al salir de la pestaña GESTOS se envía DETENER, se deshabilita el envío y se apaga la cámara. También se desarma si cae el WSS, si la API rechaza una orden, si hay una DEMO, con Esc o al ocultar la pestaña; nunca reanuda solo. Los movimientos se repiten cada 500 ms (igual que el joystick; el firmware suelta a los 800 ms sin órdenes). Archivos: `assets/js/gestos/` y `assets/css/gestos.css`.
 
 ## Práctica 4.3 · Plataforma comercial
 

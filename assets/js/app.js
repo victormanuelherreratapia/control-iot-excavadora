@@ -14,7 +14,8 @@
 //     ├─ Torreta            (baliza de advertencia)
 //     ├─ Efectos            (pitidos, alarma y vibración)
 //     ├─ ServicioMonitoreo  (último movimiento + 10 movimientos: REST + WSS)
-//     └─ VistaMonitoreo     (tarjeta y tabla)
+//     ├─ VistaMonitoreo     (tarjeta y tabla)
+//     └─ VistaGestos        (5.1: cámara + MediaPipe → mismos comandos y mismo WSS)
 //
 //     ├─ Sesion / PantallaAcceso / BarraSesion (4.3: login, invitado, Mis vehículos)
 //     └─ VistaAdministracion (ADMIN) · VistaCuenta (USUARIO)
@@ -41,6 +42,7 @@ import { Efectos } from "./Efectos.js";
 import { Navegacion } from "./Navegacion.js";
 import { VistaMonitoreo } from "./VistaMonitoreo.js";
 import { ServicioMonitoreo } from "./ServicioMonitoreo.js";
+import { VistaGestos } from "./gestos/VistaGestos.js";
 
 class AplicacionControl {
   #ui = new Interfaz();
@@ -62,6 +64,7 @@ class AplicacionControl {
   #efectos = new Efectos();
   #monitoreo = new ServicioMonitoreo({ api: this.#api, vista: new VistaMonitoreo() });
   #navegacion;
+  #gestos = null;         // fuente de control por gestos (pestaña GESTOS)
   #ws;
   #joystick;
   #catalogoListo = false;
@@ -119,6 +122,7 @@ class AplicacionControl {
     this.#conectarControles();
     this.#configurarEfectos();
     this.#ui.configurarPantallaCompleta();
+    this.#crearGestos();
     this.#configurarMonitoreo();
     this.#cargarDatos();
   }
@@ -141,6 +145,7 @@ class AplicacionControl {
   #salir(aviso) {
     if (this.#saliendo) return;
     this.#saliendo = true;
+    this.#gestos?.cerrar("Sesión cerrada");
     this.#ws?.detener();
     this.#mando.cancelar();
     Sesion.cerrar(aviso);
@@ -152,6 +157,9 @@ class AplicacionControl {
     this.#navegacion = new Navegacion({
       alCambiar: (vista) => {
         if (vista !== "control") this.#soltarTodo("cambio de vista");   // nada queda presionado al salir de CONTROL
+        // Gestos y joystick son fuentes EXCLUSIVAS: al salir de GESTOS se envía DETENER y se apaga la cámara
+        if (vista !== "gestos") this.#gestos?.cerrar("Cambio de fuente: se salió de GESTOS");
+        else this.#gestos?.actualizar();
         if (vista === "monitoreo" && !document.body.classList.contains("sin-unidad")) {
           this.#monitoreo.sincronizar("volver a MONITOREO");
         }
@@ -188,7 +196,11 @@ class AplicacionControl {
         // Tras una RECONEXIÓN se recupera por REST lo que pudo perderse
         if (this.#wsEnLinea && !antes && this.#wsHaEstadoEnLinea) this.#monitoreo.sincronizar("reconexión WSS");
         if (this.#wsEnLinea) this.#wsHaEstadoEnLinea = true;
-        if (!this.#wsEnLinea && antes) this.#monitoreo.sinConexion();
+        if (!this.#wsEnLinea && antes) {
+          this.#monitoreo.sinConexion();
+          this.#gestos?.desarmarPorFuera("WebSocket desconectado");
+        }
+        this.#gestos?.actualizar();
       },
       onMensaje: (evt) => this.#manejarEvento(evt),
       // El servidor rechazó o cerró el canal: se revisa si la sesión sigue vigente
@@ -224,6 +236,7 @@ class AplicacionControl {
     this.#comandos.recibirEvento(evt);
     this.#demo.recibirEvento(evt);
     this.#monitoreo.recibirEvento(evt);
+    this.#gestos?.recibirEvento(evt);
   }
 
   // ---------------- Joystick ----------------
@@ -299,6 +312,7 @@ class AplicacionControl {
 
   // Paro de emergencia: corta todo, alarma y torreta roja
   #detenerTodo(fuente) {
+    this.#gestos?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });   // el DETENER lo envía la línea de abajo
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#comandos.solicitar(COMANDO_DETENER, fuente);
@@ -331,6 +345,7 @@ class AplicacionControl {
 
   // La API rechazó una orden de control (403 sin permiso, 409 otra sesión controla, 429 exceso)
   #ordenRechazada() {
+    this.#gestos?.desarmarPorFuera("La API rechazó la orden", { detener: false });
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#torreta.volver();
@@ -347,6 +362,27 @@ class AplicacionControl {
     this.#joystick.habilitar(libre);
     this.#ui.habilitarBotones(libre);
     this.#demo.actualizarBotones();
+    if (this.#demo.activa) this.#gestos?.desarmarPorFuera("DEMO en ejecución", { detener: false });
+    this.#gestos?.actualizar();
+  }
+
+  // ---------------- GESTOS (práctica 5.1 integrada) ----------------
+  #crearGestos() {
+    this.#gestos = new VistaGestos({
+      // Mismo servicio único de CONTROL: catálogo real, prioridad de DETENER y espera del evento WSS
+      enviar: (nombre) => this.#comandos.solicitar(nombre, "gestos"),
+      detenerDesarmado: (motivo) => this.#detenerTodo(motivo),
+      faltasExternas: () => {
+        const f = [];
+        if (!this.#wsEnLinea) f.push("WebSocket en línea");
+        if (!this.#catalogoListo) f.push("catálogo de comandos");
+        else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
+        if (this.#demo.activa) f.push("que termine la DEMO");
+        return f;
+      },
+    });
+    this.#gestos.iniciar();
+    document.getElementById("tabGestos").hidden = false;
   }
 
   // ---------------- Carga inicial ----------------

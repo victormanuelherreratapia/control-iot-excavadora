@@ -292,31 +292,91 @@
 
     <!-- ===================== VISTA SENSORES (práctica 5.2 integrada) ===================== -->
     <section class="sensores" id="vistaSensores" role="tabpanel" aria-labelledby="tabSensores" hidden>
-      <!-- Teléfono, brújula y nivel -->
-      <article class="panel" aria-labelledby="sTituloTel">
+      <!-- 1. Preparar: activar, calibrar y modo -->
+      <article class="panel s-preparar" aria-labelledby="sTituloTel">
         <div class="s-encabezado">
           <h2 id="sTituloTel" class="panel-title mb-0"><i class="bi bi-phone" aria-hidden="true"></i> Control con el teléfono</h2>
           <span class="s-estado" id="sEstado" role="status" aria-live="polite">DESARMADO</span>
         </div>
-        <p class="s-ind">Sensores: <b id="sIndSensores" data-estado="comprobando">Apagados</b></p>
-        <div class="s-visual">
-          <div class="s-escena" aria-hidden="true">
-            <div class="s-telefono" id="sTelefono">
-              <span class="s-eje y">Y</span><span class="s-eje x">X</span>
-              <span class="s-pantalla"><i class="bi bi-arrow-up"></i><small>adelante</small></span>
+        <ol class="s-pasos">
+          <li>
+            <div class="s-controles">
+              <button type="button" class="btn btn-light" id="sBtnSensores" aria-pressed="false"><i class="bi bi-power" aria-hidden="true"></i> Activar sensores</button>
+              <button type="button" class="btn btn-outline-info" id="sBtnCalibrar" disabled><i class="bi bi-bullseye" aria-hidden="true"></i> Calibrar</button>
             </div>
+            <p class="s-nota">Sensores: <b id="sIndSensores" data-estado="comprobando">Apagados</b> · <span id="sCalibracion">Sostén el teléfono cómodo y quieto y presiona «Calibrar».</span></p>
+          </li>
+          <li>
+            <div class="s-modo" role="group" aria-label="Modo de operación">
+              <button type="button" class="s-btn-modo activo local" id="sBtnModoLocal" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i> LOCAL (prueba)</button>
+              <button type="button" class="s-btn-modo envio" id="sBtnModoEnvio" aria-pressed="false"><i class="bi bi-send" aria-hidden="true"></i> ENVÍO (real)</button>
+            </div>
+            <p class="s-nota text-warning" id="sFaltas" aria-live="polite"></p>
+          </li>
+        </ol>
+      </article>
+
+      <!-- 2. Lo que se detecta ahora -->
+      <article class="panel s-ahora" aria-labelledby="sTituloAhora">
+        <h2 id="sTituloAhora" class="visually-hidden">Movimiento detectado</h2>
+        <div class="s-ahora-fila">
+          <div class="s-ahora-texto">
+            <span class="s-etq">Movimiento detectado</span>
+            <span class="s-candidato" id="sCandidato">—</span>
+            <div class="s-barra" aria-hidden="true"><div id="sBarra"></div></div>
+            <small class="s-motivo" id="sMotivo">Sensores apagados</small>
           </div>
-          <div class="s-instrumentos">
-            <figure class="s-brujula" aria-label="Brújula relativa (giro de cabina)">
-              <div class="s-dial"><span class="s-zona"></span><span class="s-marca">0°</span><div class="s-aguja" id="sAguja"></div></div>
-              <figcaption>Rotación <b id="sTxtCabina">0°</b></figcaption>
-            </figure>
-            <figure class="s-nivel" aria-label="Nivel de inclinación">
-              <div class="s-burbuja-zona"><span class="s-muerta"></span><div class="s-burbuja" id="sBurbuja"></div></div>
-              <figcaption>Inclinación <b id="sTxtInclinacion">0° / 0°</b></figcaption>
-            </figure>
+          <div class="s-escena" aria-hidden="true">
+            <div class="s-telefono" id="sTelefono"><span class="s-pantalla"><i class="bi bi-arrow-up"></i></span></div>
           </div>
         </div>
+        <div class="s-mini">
+          <div><span class="s-etq">Activo</span><b id="sActivo">Ninguno</b></div>
+          <div><span class="s-etq">Sacudida</span><b id="sSacudida">—</b></div>
+          <figure class="s-brujula" aria-label="Rotación relativa (cabina)">
+            <div class="s-dial"><span class="s-zona"></span><div class="s-aguja" id="sAguja"></div></div>
+            <figcaption><b id="sTxtCabina">0°</b></figcaption>
+          </figure>
+          <figure class="s-nivel" aria-label="Inclinación relativa">
+            <div class="s-burbuja-zona"><span class="s-muerta"></span><div class="s-burbuja" id="sBurbuja"></div></div>
+            <figcaption><b id="sTxtInclinacion">0° / 0°</b></figcaption>
+          </figure>
+        </div>
+        <dl class="s-cadena">
+          <div><dt>1 · Solicitado</dt><dd id="sCmdSolicitado">—</dd></div>
+          <div><dt>2 · HTTP</dt><dd id="sCmdHttp">—</dd></div>
+          <div><dt>3 · Evento WSS</dt><dd id="sCmdEvento">—</dd></div>
+        </dl>
+      </article>
+
+      <!-- 3. Guía de movimientos -->
+      <article class="panel s-guia" aria-labelledby="sTituloGuia">
+        <h2 id="sTituloGuia" class="panel-title"><i class="bi bi-signpost-split" aria-hidden="true"></i> ¿Cómo lo muevo?</h2>
+        <p class="s-nota">Siempre con el botón verde <b>presionado</b>. Al soltar se detiene.</p>
+        <ul class="s-lista">
+          <li><span class="s-ico"><i class="bi bi-arrow-up-circle-fill"></i></span>
+            <div><b>Inclina hacia adelante / atrás</b><small>la punta del teléfono baja o sube (10°)</small>
+            <span class="s-cmds"><span data-s-simbolo="AVANZAR">AVANZAR</span><span data-s-simbolo="RETROCEDER">RETROCEDER</span></span></div></li>
+          <li><span class="s-ico"><i class="bi bi-arrow-left-right"></i></span>
+            <div><b>Inclina a la izquierda / derecha</b><small>como volante de lado (10°) · orugas</small>
+            <span class="s-cmds"><span data-s-simbolo="GIRAR_IZQUIERDA">GIRAR_IZQUIERDA</span><span data-s-simbolo="GIRAR_DERECHA">GIRAR_DERECHA</span></span></div></li>
+          <li><span class="s-ico"><i class="bi bi-arrow-repeat"></i></span>
+            <div><b>Gira el teléfono plano</b><small>como girar un plato sobre la mesa (15°) · cabina</small>
+            <span class="s-cmds"><span data-s-simbolo="ABRIR_PALA">ABRIR_PALA</span><span data-s-simbolo="CERRAR_PALA">CERRAR_PALA</span></span></div></li>
+          <li class="s-destacado"><span class="s-ico"><i class="bi bi-arrows-vertical"></i></span>
+            <div><b>Subir / bajar la pala: un tirón</b><small>mueve el teléfono rápido unos 10 cm <b>hacia arriba</b> (o abajo) y frena en seco, como sacudir un termómetro</small>
+            <span class="s-cmds"><span data-s-simbolo="SUBIR_BRAZO">SUBIR_BRAZO</span><span data-s-simbolo="BAJAR_BRAZO">BAJAR_BRAZO</span></span></div></li>
+          <li><span class="s-ico"><i class="bi bi-hand-thumbs-up"></i></span>
+            <div><b>Vuelve a la posición calibrada</b><small>o suelta el botón verde</small>
+            <span class="s-cmds"><span data-s-simbolo="DETENER">DETENER</span></span></div></li>
+        </ul>
+        <h3 class="s-subtitulo">Botones táctiles</h3>
+        <div class="s-tactiles" id="sTactiles">Se cargan del catálogo…</div>
+      </article>
+
+      <!-- 4. Lecturas y registro (detalle técnico) -->
+      <article class="panel s-detalle" aria-labelledby="sTituloLect">
+        <h2 id="sTituloLect" class="panel-title"><i class="bi bi-cpu" aria-hidden="true"></i> Lecturas de los sensores</h2>
         <dl class="s-lecturas">
           <div><dt>α alpha (Z)</dt><dd id="sAlpha">—</dd></div>
           <div><dt>β beta (X)</dt><dd id="sBeta">—</dd></div>
@@ -325,29 +385,7 @@
           <div><dt>Acel. Y</dt><dd id="sAy">—</dd></div>
           <div><dt>Acel. Z</dt><dd id="sAz">—</dd></div>
         </dl>
-        <p class="small text-secondary mb-0">Grados (°) · aceleración lineal en m/s² · vertical del mundo: <b id="sVz">—</b>. Las lecturas no salen del teléfono.</p>
-      </article>
-
-      <!-- Controles -->
-      <article class="panel" aria-labelledby="sTituloCtl">
-        <h2 id="sTituloCtl" class="panel-title"><i class="bi bi-joystick" aria-hidden="true"></i> Activar y mover</h2>
-        <div class="s-controles">
-          <button type="button" class="btn btn-light" id="sBtnSensores" aria-pressed="false"><i class="bi bi-power" aria-hidden="true"></i> Activar sensores</button>
-          <button type="button" class="btn btn-outline-info" id="sBtnCalibrar" disabled><i class="bi bi-bullseye" aria-hidden="true"></i> Calibrar</button>
-        </div>
-        <p class="small text-secondary" id="sCalibracion">Sin calibrar: activa los sensores, sostén el teléfono en vertical en una posición cómoda y presiona «Calibrar».</p>
-        <div class="s-modo" role="group" aria-label="Modo de operación">
-          <button type="button" class="s-btn-modo activo local" id="sBtnModoLocal" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i> Modo LOCAL</button>
-          <button type="button" class="s-btn-modo envio" id="sBtnModoEnvio" aria-pressed="false"><i class="bi bi-send" aria-hidden="true"></i> Modo ENVÍO</button>
-        </div>
-        <p class="small text-warning mb-2" id="sFaltas" aria-live="polite"></p>
-        <button type="button" class="s-btn-mantener" id="sBtnMantener" disabled aria-describedby="sAyuda">
-          <i class="bi bi-hand-index-thumb" aria-hidden="true"></i> <span id="sTxtMantener">MANTÉN PRESIONADO PARA MOVER</span>
-        </button>
-        <p class="small text-secondary text-center mt-1" id="sAyuda">Al soltar se envía DETENER. Teclado: mantén <kbd>M</kbd>.</p>
-        <button type="button" class="btn s-btn-detener w-100" id="sBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> DETENER</button>
-        <h3 class="s-subtitulo">Mecanismos restantes (táctiles)</h3>
-        <div class="s-tactiles" id="sTactiles">Se cargan del catálogo…</div>
+        <p class="s-nota">Grados (°) · aceleración lineal en m/s² · vertical del mundo: <b id="sVz">—</b>. Las lecturas no salen del teléfono.</p>
 
         <div class="s-simulador" id="sSimulador" hidden>
           <p class="s-aviso-sim"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> SIMULACIÓN DE ESCRITORIO: datos ficticios que <strong>nunca se envían</strong>.</p>
@@ -363,41 +401,20 @@
             <button type="button" class="btn btn-outline-secondary" id="sSimNeutral">Neutral</button>
           </div>
         </div>
+        <details class="s-registro">
+          <summary>Registro</summary>
+          <ol class="s-consola" id="sConsola" aria-live="polite"></ol>
+        </details>
       </article>
 
-      <!-- Gesto → comando -->
-      <article class="panel" aria-labelledby="sTituloGesto">
-        <h2 id="sTituloGesto" class="panel-title"><i class="bi bi-activity" aria-hidden="true"></i> Movimiento → comando</h2>
-        <dl class="s-datos">
-          <div class="ancho"><dt>Gesto detectado</dt><dd class="s-candidato" id="sCandidato">—</dd>
-            <div class="s-barra" aria-hidden="true"><div id="sBarra"></div></div>
-            <small class="text-secondary" id="sMotivo">Sensores apagados</small></div>
-          <div><dt>Movimiento activo</dt><dd id="sActivo">Ninguno</dd></div>
-          <div><dt>Sacudida</dt><dd id="sSacudida">—</dd></div>
-          <div class="ancho"><dt>1 · Comando solicitado</dt><dd id="sCmdSolicitado">—</dd></div>
-          <div class="ancho"><dt>2 · Aceptación HTTP</dt><dd id="sCmdHttp">—</dd></div>
-          <div class="ancho"><dt>3 · Último evento WSS</dt><dd id="sCmdEvento">—</dd></div>
-        </dl>
-        <details class="s-leyenda">
-          <summary>Ver los movimientos del teléfono</summary>
-          <table class="s-tabla">
-            <thead><tr><th scope="col">Movimiento</th><th scope="col">Comando · código</th></tr></thead>
-            <tbody>
-              <tr><td>Inclinar hacia adelante (β 10°)</td><td data-s-simbolo="AVANZAR">AVANZAR</td></tr>
-              <tr><td>Inclinar hacia atrás (β 10°)</td><td data-s-simbolo="RETROCEDER">RETROCEDER</td></tr>
-              <tr><td>Inclinar a la izquierda (γ 10°)</td><td data-s-simbolo="GIRAR_IZQUIERDA">GIRAR_IZQUIERDA</td></tr>
-              <tr><td>Inclinar a la derecha (γ 10°)</td><td data-s-simbolo="GIRAR_DERECHA">GIRAR_DERECHA</td></tr>
-              <tr><td>Rotar a la izquierda, horizontal (α 15°)</td><td data-s-simbolo="ABRIR_PALA">ABRIR_PALA</td></tr>
-              <tr><td>Rotar a la derecha, horizontal (α 15°)</td><td data-s-simbolo="CERRAR_PALA">CERRAR_PALA</td></tr>
-              <tr><td>Sacudir hacia arriba (5 m/s²)</td><td data-s-simbolo="SUBIR_BRAZO">SUBIR_BRAZO</td></tr>
-              <tr><td>Sacudir hacia abajo (5 m/s²)</td><td data-s-simbolo="BAJAR_BRAZO">BAJAR_BRAZO</td></tr>
-              <tr><td>Neutral o soltar el botón</td><td data-s-simbolo="DETENER">DETENER</td></tr>
-            </tbody>
-          </table>
-        </details>
-        <h3 class="s-subtitulo">Registro</h3>
-        <ol class="s-consola" id="sConsola" aria-live="polite"></ol>
-      </article>
+      <!-- Barra fija: mantener para mover + DETENER (siempre a la mano) -->
+      <div class="s-barra-fija">
+        <button type="button" class="s-btn-mantener" id="sBtnMantener" disabled aria-describedby="sAyuda">
+          <i class="bi bi-hand-index-thumb" aria-hidden="true"></i> <span id="sTxtMantener">MANTÉN PARA MOVER</span>
+        </button>
+        <button type="button" class="btn s-btn-detener" id="sBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> STOP</button>
+        <p class="visually-hidden" id="sAyuda">Mantén presionado para mover; al soltar se envía DETENER. Teclado: mantén la tecla M.</p>
+      </div>
     </section>
 
     <!-- ===================== VISTA MONITOREO ===================== -->

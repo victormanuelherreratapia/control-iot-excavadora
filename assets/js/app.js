@@ -427,7 +427,7 @@ class AplicacionControl {
     if (rComandos.status === "fulfilled" && Array.isArray(rComandos.value)) {
       this.#comandos.cargarCatalogo(rComandos.value);
       this.#sensores?.pintarTactiles(rComandos.value
-        .filter((c) => c && (Number(c.activo) === 1 || c.activo === true) && c.nombre !== COMANDO_DETENER)
+        .filter((c) => c && (Number(c.activo) === 1 || c.activo === true))
         .map((c) => ({ nombre: c.nombre, codigo: c.codigo })));
       const adicionales = rComandos.value
         .filter((c) => c && (Number(c.activo) === 1 || c.activo === true))

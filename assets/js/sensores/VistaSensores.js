@@ -208,12 +208,12 @@ export class VistaSensores {
     const m = $("sBtnMantener");
     m.disabled = !c.modoEnvio && !this.#presionado;
     m.classList.toggle("presionado", this.#presionado);
-    $("sTxtMantener").textContent = this.#presionado ? "MOVIENDO · SUELTA PARA DETENER" : "MANTÉN PRESIONADO PARA MOVER";
+    $("sTxtMantener").textContent = this.#presionado ? "MOVIENDO · SUELTA PARA PARAR" : "MANTÉN PARA MOVER";
 
     const f = this.#faltas();
     $("sFaltas").textContent = c.modoEnvio
-      ? (c.armado ? "" : "Modo ENVÍO: pon el teléfono en neutral y MANTÉN presionado el botón verde.")
-      : (f.length ? `Para el modo ENVÍO falta: ${f.join(", ")}.` : "Listo: puedes pasar a modo ENVÍO.");
+      ? (c.armado ? "Moviendo: los comandos se envían." : "Listo: con el teléfono quieto, mantén presionado el botón verde de abajo.")
+      : (f.length ? `Para ENVÍO falta: ${f.join(", ")}.` : "Prueba en LOCAL; cuando todo coincida, pasa a ENVÍO.");
   }
 
   #modoLocal() {
@@ -368,7 +368,7 @@ export class VistaSensores {
     this.#soltar(false);
     if (this.#controlador.modoEnvio) this.#controlador.establecerModoEnvio(false);
     this.#calibrando = { hasta: performance.now() + CONFIG.CALIBRACION_MS, muestras: [] };
-    $("sCalibracion").textContent = "Calibrando… sostén el teléfono quieto en tu posición cómoda (1.2 s)";
+    $("sCalibracion").textContent = "Calibrando… no lo muevas (1.2 s)";
   }
 
   #terminarCalibracion() {
@@ -382,7 +382,7 @@ export class VistaSensores {
     } else {
       this.#calibracion = c;
       this.#ejeAnterior = null;
-      txt.textContent = `Neutral: α ${c.alpha.toFixed(0)}° · β ${c.beta.toFixed(0)}° · γ ${c.gamma.toFixed(0)}° (${c.muestras} muestras)`;
+      txt.textContent = `Calibrado ✓ (α ${c.alpha.toFixed(0)}° · β ${c.beta.toFixed(0)}° · γ ${c.gamma.toFixed(0)}°)`;
       this.#log("Calibración lista", "ok");
     }
     this.actualizar();

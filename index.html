@@ -24,6 +24,7 @@
   <link href="assets/css/monitoreo.css" rel="stylesheet">
   <link href="assets/css/admin.css" rel="stylesheet">
   <link href="assets/css/gestos.css" rel="stylesheet">
+  <link href="assets/css/sensores.css" rel="stylesheet">
 </head>
 <body>
   <a class="visually-hidden-focusable skip-link" href="#zonaControl">Saltar al control</a>
@@ -48,6 +49,10 @@
         <button type="button" class="vista-tab" role="tab" id="tabGestos" data-vista="gestos"
                 aria-selected="false" aria-controls="vistaGestos" tabindex="-1" hidden>
           <i class="bi bi-hand-index-thumb" aria-hidden="true"></i><span>Gestos</span>
+        </button>
+        <button type="button" class="vista-tab" role="tab" id="tabSensores" data-vista="sensores"
+                aria-selected="false" aria-controls="vistaSensores" tabindex="-1" hidden>
+          <i class="bi bi-phone-vibrate" aria-hidden="true"></i><span>Sensores</span>
         </button>
         <button type="button" class="vista-tab" role="tab" id="tabMonitoreo" data-vista="monitoreo"
                 aria-selected="false" aria-controls="vistaMonitoreo" tabindex="-1">
@@ -282,6 +287,116 @@
         </details>
         <h3 class="g-subtitulo">Registro</h3>
         <ol class="g-consola" id="gConsola" aria-live="polite"></ol>
+      </article>
+    </section>
+
+    <!-- ===================== VISTA SENSORES (práctica 5.2 integrada) ===================== -->
+    <section class="sensores" id="vistaSensores" role="tabpanel" aria-labelledby="tabSensores" hidden>
+      <!-- Teléfono, brújula y nivel -->
+      <article class="panel" aria-labelledby="sTituloTel">
+        <div class="s-encabezado">
+          <h2 id="sTituloTel" class="panel-title mb-0"><i class="bi bi-phone" aria-hidden="true"></i> Control con el teléfono</h2>
+          <span class="s-estado" id="sEstado" role="status" aria-live="polite">DESARMADO</span>
+        </div>
+        <p class="s-ind">Sensores: <b id="sIndSensores" data-estado="comprobando">Apagados</b></p>
+        <div class="s-visual">
+          <div class="s-escena" aria-hidden="true">
+            <div class="s-telefono" id="sTelefono">
+              <span class="s-eje y">Y</span><span class="s-eje x">X</span>
+              <span class="s-pantalla"><i class="bi bi-arrow-up"></i><small>adelante</small></span>
+            </div>
+          </div>
+          <div class="s-instrumentos">
+            <figure class="s-brujula" aria-label="Brújula relativa (giro de cabina)">
+              <div class="s-dial"><span class="s-zona"></span><span class="s-marca">0°</span><div class="s-aguja" id="sAguja"></div></div>
+              <figcaption>Rotación <b id="sTxtCabina">0°</b></figcaption>
+            </figure>
+            <figure class="s-nivel" aria-label="Nivel de inclinación">
+              <div class="s-burbuja-zona"><span class="s-muerta"></span><div class="s-burbuja" id="sBurbuja"></div></div>
+              <figcaption>Inclinación <b id="sTxtInclinacion">0° / 0°</b></figcaption>
+            </figure>
+          </div>
+        </div>
+        <dl class="s-lecturas">
+          <div><dt>α alpha (Z)</dt><dd id="sAlpha">—</dd></div>
+          <div><dt>β beta (X)</dt><dd id="sBeta">—</dd></div>
+          <div><dt>γ gamma (Y)</dt><dd id="sGamma">—</dd></div>
+          <div><dt>Acel. X</dt><dd id="sAx">—</dd></div>
+          <div><dt>Acel. Y</dt><dd id="sAy">—</dd></div>
+          <div><dt>Acel. Z</dt><dd id="sAz">—</dd></div>
+        </dl>
+        <p class="small text-secondary mb-0">Grados (°) · aceleración lineal en m/s² · vertical del mundo: <b id="sVz">—</b>. Las lecturas no salen del teléfono.</p>
+      </article>
+
+      <!-- Controles -->
+      <article class="panel" aria-labelledby="sTituloCtl">
+        <h2 id="sTituloCtl" class="panel-title"><i class="bi bi-joystick" aria-hidden="true"></i> Activar y mover</h2>
+        <div class="s-controles">
+          <button type="button" class="btn btn-light" id="sBtnSensores" aria-pressed="false"><i class="bi bi-power" aria-hidden="true"></i> Activar sensores</button>
+          <button type="button" class="btn btn-outline-info" id="sBtnCalibrar" disabled><i class="bi bi-bullseye" aria-hidden="true"></i> Calibrar</button>
+        </div>
+        <p class="small text-secondary" id="sCalibracion">Sin calibrar: activa los sensores, sostén el teléfono en vertical en una posición cómoda y presiona «Calibrar».</p>
+        <div class="s-modo" role="group" aria-label="Modo de operación">
+          <button type="button" class="s-btn-modo activo local" id="sBtnModoLocal" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i> Modo LOCAL</button>
+          <button type="button" class="s-btn-modo envio" id="sBtnModoEnvio" aria-pressed="false"><i class="bi bi-send" aria-hidden="true"></i> Modo ENVÍO</button>
+        </div>
+        <p class="small text-warning mb-2" id="sFaltas" aria-live="polite"></p>
+        <button type="button" class="s-btn-mantener" id="sBtnMantener" disabled aria-describedby="sAyuda">
+          <i class="bi bi-hand-index-thumb" aria-hidden="true"></i> <span id="sTxtMantener">MANTÉN PRESIONADO PARA MOVER</span>
+        </button>
+        <p class="small text-secondary text-center mt-1" id="sAyuda">Al soltar se envía DETENER. Teclado: mantén <kbd>M</kbd>.</p>
+        <button type="button" class="btn s-btn-detener w-100" id="sBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> DETENER</button>
+        <h3 class="s-subtitulo">Mecanismos restantes (táctiles)</h3>
+        <div class="s-tactiles" id="sTactiles">Se cargan del catálogo…</div>
+
+        <div class="s-simulador" id="sSimulador" hidden>
+          <p class="s-aviso-sim"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> SIMULACIÓN DE ESCRITORIO: datos ficticios que <strong>nunca se envían</strong>.</p>
+          <label class="form-label" for="sSimAlpha">α rotación <output id="sSimAlphaValor">0</output>°</label>
+          <input class="form-range" type="range" id="sSimAlpha" min="0" max="359" value="0">
+          <label class="form-label" for="sSimBeta">β adelante / atrás <output id="sSimBetaValor">45</output>°</label>
+          <input class="form-range" type="range" id="sSimBeta" min="-10" max="100" value="45">
+          <label class="form-label" for="sSimGamma">γ izquierda / derecha <output id="sSimGammaValor">0</output>°</label>
+          <input class="form-range" type="range" id="sSimGamma" min="-60" max="60" value="0">
+          <div class="s-controles">
+            <button type="button" class="btn btn-outline-light" id="sSimArriba"><i class="bi bi-arrow-bar-up" aria-hidden="true"></i> Sacudir arriba</button>
+            <button type="button" class="btn btn-outline-light" id="sSimAbajo"><i class="bi bi-arrow-bar-down" aria-hidden="true"></i> Sacudir abajo</button>
+            <button type="button" class="btn btn-outline-secondary" id="sSimNeutral">Neutral</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Gesto → comando -->
+      <article class="panel" aria-labelledby="sTituloGesto">
+        <h2 id="sTituloGesto" class="panel-title"><i class="bi bi-activity" aria-hidden="true"></i> Movimiento → comando</h2>
+        <dl class="s-datos">
+          <div class="ancho"><dt>Gesto detectado</dt><dd class="s-candidato" id="sCandidato">—</dd>
+            <div class="s-barra" aria-hidden="true"><div id="sBarra"></div></div>
+            <small class="text-secondary" id="sMotivo">Sensores apagados</small></div>
+          <div><dt>Movimiento activo</dt><dd id="sActivo">Ninguno</dd></div>
+          <div><dt>Sacudida</dt><dd id="sSacudida">—</dd></div>
+          <div class="ancho"><dt>1 · Comando solicitado</dt><dd id="sCmdSolicitado">—</dd></div>
+          <div class="ancho"><dt>2 · Aceptación HTTP</dt><dd id="sCmdHttp">—</dd></div>
+          <div class="ancho"><dt>3 · Último evento WSS</dt><dd id="sCmdEvento">—</dd></div>
+        </dl>
+        <details class="s-leyenda">
+          <summary>Ver los movimientos del teléfono</summary>
+          <table class="s-tabla">
+            <thead><tr><th scope="col">Movimiento</th><th scope="col">Comando · código</th></tr></thead>
+            <tbody>
+              <tr><td>Inclinar hacia adelante (β 10°)</td><td data-s-simbolo="AVANZAR">AVANZAR</td></tr>
+              <tr><td>Inclinar hacia atrás (β 10°)</td><td data-s-simbolo="RETROCEDER">RETROCEDER</td></tr>
+              <tr><td>Inclinar a la izquierda (γ 10°)</td><td data-s-simbolo="GIRAR_IZQUIERDA">GIRAR_IZQUIERDA</td></tr>
+              <tr><td>Inclinar a la derecha (γ 10°)</td><td data-s-simbolo="GIRAR_DERECHA">GIRAR_DERECHA</td></tr>
+              <tr><td>Rotar a la izquierda, horizontal (α 15°)</td><td data-s-simbolo="ABRIR_PALA">ABRIR_PALA</td></tr>
+              <tr><td>Rotar a la derecha, horizontal (α 15°)</td><td data-s-simbolo="CERRAR_PALA">CERRAR_PALA</td></tr>
+              <tr><td>Sacudir hacia arriba (5 m/s²)</td><td data-s-simbolo="SUBIR_BRAZO">SUBIR_BRAZO</td></tr>
+              <tr><td>Sacudir hacia abajo (5 m/s²)</td><td data-s-simbolo="BAJAR_BRAZO">BAJAR_BRAZO</td></tr>
+              <tr><td>Neutral o soltar el botón</td><td data-s-simbolo="DETENER">DETENER</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <h3 class="s-subtitulo">Registro</h3>
+        <ol class="s-consola" id="sConsola" aria-live="polite"></ol>
       </article>
     </section>
 

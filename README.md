@@ -1,4 +1,4 @@
-# Excavadora IoT · Control, Gestos, Monitoreo y Administración
+# Excavadora IoT · Control, Gestos, Sensores, Monitoreo y Administración
 
 Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **administrar comercialmente** vehículos IoT. Permite controlar una excavadora IoT (joystick virtual, botones táctiles, paro de emergencia y DEMO) y **monitorear** en tiempo real sus últimos movimientos, consumiendo la API REST y el WebSocket (WSS) desplegados en AWS con Amazon RDS.
 
@@ -7,6 +7,7 @@ Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **
 **Sitio publicado:** https://victormanuelherreratapia.github.io/control-iot-excavadora/
 **Monitoreo directo:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#monitoreo
 **Control por gestos:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#gestos
+**Control con sensores del teléfono:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#sensores
 
 ## Tecnologías
 HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetch API + async/await · WebSocket nativo · GitHub Pages
@@ -16,6 +17,7 @@ HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetc
 |---|---|
 | **CONTROL** (práctica 4.1) | Joystick, botones, mantener presionado, paro de emergencia con torreta y DEMO |
 | **GESTOS** (práctica 5.1) | Cámara + MediaPipe Hand Landmarker (21 puntos × 2 manos): los gestos se convierten en los mismos comandos del catálogo |
+| **SENSORES** (práctica 5.2) | Giroscopio y acelerómetro del teléfono: inclinar, rotar y sacudir generan los mismos comandos del catálogo |
 | **MONITOREO** (práctica 4.2) | Tarjeta del último movimiento con fecha y hora reales, y tabla de los últimos 10 movimientos individuales |
 | **ADMINISTRACIÓN** (práctica 4.3) | Dashboard, unidades, clientes, modelos, demos de fábrica, invitados y auditoría. Para el Usuario es **Mi cuenta**: Mis vehículos, soporte y demos privadas |
 
@@ -41,6 +43,26 @@ Cámara (solo en el navegador) → RastreadorManos (21 pts × 2 manos) → evalu
 | Ambas | Dos puños | **DETENER** |
 
 Mano abierta = neutral. **Fuente exclusiva:** al salir de la pestaña GESTOS se envía DETENER, se deshabilita el envío y se apaga la cámara. También se desarma si cae el WSS, si la API rechaza una orden, si hay una DEMO, con Esc o al ocultar la pestaña; nunca reanuda solo. Los movimientos se repiten cada 500 ms (igual que el joystick; el firmware suelta a los 800 ms sin órdenes). Archivos: `assets/js/gestos/` y `assets/css/gestos.css`.
+
+## Práctica 5.2 · Control con sensores del teléfono (electrónica sensorial)
+```
+Teléfono (DeviceOrientation + DeviceMotion) → GestorSensores (permisos, listeners, tiempo monotónico)
+  → evaluarOrientacion / procesarMovimiento (funciones puras)
+  → ControladorSensorial (estabilidad 250 ms, habilitación mantenida, STOP prioritario, pulso 500 ms)
+  → ServicioComandos de CONTROL: POST /api/v1/movimientos/individual
+  ← evento MOVIMIENTO_INDIVIDUAL por la MISMA conexión WSS
+```
+
+| Movimiento del teléfono | Sensor · umbral | Comando |
+|---|---|---|
+| Inclinar adelante / atrás | β relativo · 10° | AVANZAR / RETROCEDER |
+| Inclinar izquierda / derecha | γ relativo · 10° | GIRAR_IZQUIERDA / GIRAR_DERECHA (orugas) |
+| Rotar izquierda / derecha (horizontal) | α relativo circular · 15° | ABRIR_PALA / CERRAR_PALA (giro de cabina) |
+| Sacudir arriba / abajo | aceleración vertical · 5 m/s², frenado 100–300 ms | SUBIR_BRAZO / BAJAR_BRAZO + DETENER a los 500 ms |
+| Neutral, soltar el botón, conflicto, sensor perdido | — | **DETENER** |
+| Botones táctiles | — | SONIDO, LED, DEMO_CONTROL |
+
+Inicia en **modo LOCAL**; el modo **ENVÍO** exige sensores reales, calibración, WSS, API y DETENER en el catálogo, y solo mueve mientras se **mantiene presionado** el botón verde (con el teléfono en neutral al presionar). Zona muerta con histéresis, cruce 359°/0° resuelto con diferencia circular, sacudida proyectada al eje vertical del mundo (o gravedad estimada si `acceleration` es null) con bloqueo de 800 ms para no contar el frenado. Fuente **exclusiva**: al salir de la pestaña se envía DETENER y se apagan los sensores. En escritorio sin giroscopio se abre una **simulación local** que nunca envía. Archivos: `assets/js/sensores/`, `assets/css/sensores.css`; pruebas: `node --test tests/sensores/*.test.mjs` (30 casos: neutral, límites, ruido, 359°/0°, sacudida y frenado, null, datos atrasados, STOP, respuestas tardías).
 
 ## Práctica 4.3 · Plataforma comercial
 

@@ -15,7 +15,8 @@
 //     ├─ Efectos            (pitidos, alarma y vibración)
 //     ├─ ServicioMonitoreo  (último movimiento + 10 movimientos: REST + WSS)
 //     ├─ VistaMonitoreo     (tarjeta y tabla)
-//     └─ VistaGestos        (5.1: cámara + MediaPipe → mismos comandos y mismo WSS)
+//     ├─ VistaGestos        (5.1: cámara + MediaPipe → mismos comandos y mismo WSS)
+//     └─ VistaSensores      (5.2: giroscopio + acelerómetro del teléfono)
 //
 //     ├─ Sesion / PantallaAcceso / BarraSesion (4.3: login, invitado, Mis vehículos)
 //     └─ VistaAdministracion (ADMIN) · VistaCuenta (USUARIO)
@@ -43,6 +44,7 @@ import { Navegacion } from "./Navegacion.js";
 import { VistaMonitoreo } from "./VistaMonitoreo.js";
 import { ServicioMonitoreo } from "./ServicioMonitoreo.js";
 import { VistaGestos } from "./gestos/VistaGestos.js";
+import { VistaSensores } from "./sensores/VistaSensores.js";
 
 class AplicacionControl {
   #ui = new Interfaz();
@@ -65,6 +67,7 @@ class AplicacionControl {
   #monitoreo = new ServicioMonitoreo({ api: this.#api, vista: new VistaMonitoreo() });
   #navegacion;
   #gestos = null;         // fuente de control por gestos (pestaña GESTOS)
+  #sensores = null;       // fuente de control por sensores del teléfono (pestaña SENSORES)
   #ws;
   #joystick;
   #catalogoListo = false;
@@ -123,6 +126,7 @@ class AplicacionControl {
     this.#configurarEfectos();
     this.#ui.configurarPantallaCompleta();
     this.#crearGestos();
+    this.#crearSensores();
     this.#configurarMonitoreo();
     this.#cargarDatos();
   }
@@ -146,6 +150,7 @@ class AplicacionControl {
     if (this.#saliendo) return;
     this.#saliendo = true;
     this.#gestos?.cerrar("Sesión cerrada");
+    this.#sensores?.cerrar("Sesión cerrada");
     this.#ws?.detener();
     this.#mando.cancelar();
     Sesion.cerrar(aviso);
@@ -160,6 +165,8 @@ class AplicacionControl {
         // Gestos y joystick son fuentes EXCLUSIVAS: al salir de GESTOS se envía DETENER y se apaga la cámara
         if (vista !== "gestos") this.#gestos?.cerrar("Cambio de fuente: se salió de GESTOS");
         else this.#gestos?.actualizar();
+        if (vista !== "sensores") this.#sensores?.cerrar("Cambio de fuente: se salió de SENSORES");
+        else this.#sensores?.actualizar();
         if (vista === "monitoreo" && !document.body.classList.contains("sin-unidad")) {
           this.#monitoreo.sincronizar("volver a MONITOREO");
         }
@@ -199,8 +206,10 @@ class AplicacionControl {
         if (!this.#wsEnLinea && antes) {
           this.#monitoreo.sinConexion();
           this.#gestos?.desarmarPorFuera("WebSocket desconectado");
+          this.#sensores?.desarmarPorFuera("WebSocket desconectado");
         }
         this.#gestos?.actualizar();
+        this.#sensores?.actualizar();
       },
       onMensaje: (evt) => this.#manejarEvento(evt),
       // El servidor rechazó o cerró el canal: se revisa si la sesión sigue vigente
@@ -237,6 +246,7 @@ class AplicacionControl {
     this.#demo.recibirEvento(evt);
     this.#monitoreo.recibirEvento(evt);
     this.#gestos?.recibirEvento(evt);
+    this.#sensores?.recibirEvento(evt);
   }
 
   // ---------------- Joystick ----------------
@@ -313,6 +323,7 @@ class AplicacionControl {
   // Paro de emergencia: corta todo, alarma y torreta roja
   #detenerTodo(fuente) {
     this.#gestos?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });   // el DETENER lo envía la línea de abajo
+    this.#sensores?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#comandos.solicitar(COMANDO_DETENER, fuente);
@@ -346,6 +357,7 @@ class AplicacionControl {
   // La API rechazó una orden de control (403 sin permiso, 409 otra sesión controla, 429 exceso)
   #ordenRechazada() {
     this.#gestos?.desarmarPorFuera("La API rechazó la orden", { detener: false });
+    this.#sensores?.desarmarPorFuera("La API rechazó la orden", { detener: false });
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#torreta.volver();
@@ -363,7 +375,9 @@ class AplicacionControl {
     this.#ui.habilitarBotones(libre);
     this.#demo.actualizarBotones();
     if (this.#demo.activa) this.#gestos?.desarmarPorFuera("DEMO en ejecución", { detener: false });
+    if (this.#demo.activa) this.#sensores?.desarmarPorFuera("DEMO en ejecución", { detener: false });
     this.#gestos?.actualizar();
+    this.#sensores?.actualizar();
   }
 
   // ---------------- GESTOS (práctica 5.1 integrada) ----------------
@@ -385,6 +399,25 @@ class AplicacionControl {
     document.getElementById("tabGestos").hidden = false;
   }
 
+  #crearSensores() {
+    const faltasComunes = () => {
+      const f = [];
+      if (!this.#wsEnLinea) f.push("WebSocket en línea");
+      if (!this.#catalogoListo) f.push("catálogo de comandos");
+      else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
+      if (this.#demo.activa) f.push("que termine la DEMO");
+      return f;
+    };
+    this.#sensores = new VistaSensores({
+      // Mismo servicio único de CONTROL: catálogo real, prioridad de DETENER y espera del evento WSS
+      enviar: (nombre) => this.#comandos.solicitar(nombre, "sensores"),
+      detenerDesarmado: (motivo) => this.#detenerTodo(motivo),
+      faltasExternas: faltasComunes,
+    });
+    this.#sensores.iniciar();
+    document.getElementById("tabSensores").hidden = false;
+  }
+
   // ---------------- Carga inicial ----------------
   async #cargarDatos() {
     const [rVehiculo, rComandos] = await Promise.allSettled([this.#api.vehiculo(), this.#api.comandos()]);
@@ -393,6 +426,9 @@ class AplicacionControl {
 
     if (rComandos.status === "fulfilled" && Array.isArray(rComandos.value)) {
       this.#comandos.cargarCatalogo(rComandos.value);
+      this.#sensores?.pintarTactiles(rComandos.value
+        .filter((c) => c && (Number(c.activo) === 1 || c.activo === true) && c.nombre !== COMANDO_DETENER)
+        .map((c) => ({ nombre: c.nombre, codigo: c.codigo })));
       const adicionales = rComandos.value
         .filter((c) => c && (Number(c.activo) === 1 || c.activo === true))
         .filter((c) => !COMANDOS_JOYSTICK.includes(c.nombre) && c.nombre !== COMANDO_DETENER)

@@ -1,4 +1,4 @@
-# Excavadora IoT · Control, Gestos, Sensores, Monitoreo y Administración
+# Excavadora IoT · Control, Gestos, Sensores, Voz, Monitoreo y Administración
 
 Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **administrar comercialmente** vehículos IoT. Permite controlar una excavadora IoT (joystick virtual, botones táctiles, paro de emergencia y DEMO) y **monitorear** en tiempo real sus últimos movimientos, consumiendo la API REST y el WebSocket (WSS) desplegados en AWS con Amazon RDS.
 
@@ -8,6 +8,7 @@ Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **
 **Monitoreo directo:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#monitoreo
 **Control por gestos:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#gestos
 **Control con sensores del teléfono:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#sensores
+**Control por voz con IA:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#voz
 
 ## Tecnologías
 HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetch API + async/await · WebSocket nativo · GitHub Pages
@@ -18,6 +19,7 @@ HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetc
 | **CONTROL** (práctica 4.1) | Joystick, botones, mantener presionado, paro de emergencia con torreta y DEMO |
 | **GESTOS** (práctica 5.1) | Cámara + MediaPipe Hand Landmarker (21 puntos × 2 manos): los gestos se convierten en los mismos comandos del catálogo |
 | **SENSORES** (práctica 5.2) | Giroscopio y acelerómetro del teléfono: inclinar, rotar y sacudir generan los mismos comandos del catálogo |
+| **VOZ** (práctica 5.3) | Instrucciones habladas en español interpretadas por IA (Groq/Gemini) en un servicio auxiliar; cada propuesta se confirma antes de enviarse |
 | **MONITOREO** (práctica 4.2) | Tarjeta del último movimiento con fecha y hora reales, y tabla de los últimos 10 movimientos individuales |
 | **ADMINISTRACIÓN** (práctica 4.3) | Dashboard, unidades, clientes, modelos, demos de fábrica, invitados y auditoría. Para el Usuario es **Mi cuenta**: Mis vehículos, soporte y demos privadas |
 
@@ -63,6 +65,25 @@ Teléfono (DeviceOrientation + DeviceMotion) → GestorSensores (permisos, liste
 | Botones táctiles | — | SONIDO, LED, DEMO_CONTROL |
 
 Inicia en **modo LOCAL**; el modo **ENVÍO** exige sensores reales, calibración, WSS, API y DETENER en el catálogo, y solo mueve mientras se **mantiene presionado** el botón verde (con el teléfono en neutral al presionar). Zona muerta con histéresis, cruce 359°/0° resuelto con diferencia circular, sacudida proyectada al eje vertical del mundo (o gravedad estimada si `acceleration` es null) con bloqueo de 800 ms para no contar el frenado. Fuente **exclusiva**: al salir de la pestaña se envía DETENER y se apagan los sensores. En escritorio sin giroscopio se abre una **simulación local** que nunca envía. Archivos: `assets/js/sensores/`, `assets/css/sensores.css`; pruebas: `node --test tests/sensores/*.test.mjs` (30 casos: neutral, límites, ruido, 359°/0°, sacudida y frenado, null, datos atrasados, STOP, respuestas tardías).
+
+## Práctica 5.3 · Control por voz con IA
+```
+Micrófono (MediaRecorder ≤ 8 s, ≤ 2 MB) → POST /voice/interpret (servicio auxiliar FastAPI en EC2, 127.0.0.1:8001 vía Caddy)
+   → Groq: Whisper (voz→texto) + chat JSON   |   Gemini: audio → JSON
+   → propuesta {valido, transcripcion, codigo, duracion_ms} validada con Pydantic + reglas (catálogo real, 500–1000 ms)
+   → la app la muestra → el usuario CONFIRMA → ServicioComandos: POST /api/v1/movimientos/individual (21 APIs sin cambios)
+   ← evento MOVIMIENTO_INDIVIDUAL por la misma conexión WSS
+```
+| Se puede decir | Comando |
+|---|---|
+| «avanza», «ve hacia adelante» / «retrocede», «echa reversa» | AVANZAR / RETROCEDER |
+| «gira a la izquierda» / «da vuelta a la derecha» | GIRAR_IZQUIERDA / GIRAR_DERECHA |
+| «sube la pala», «levanta el brazo» / «baja la pala» | SUBIR_BRAZO / BAJAR_BRAZO |
+| «gira la cabina a la izquierda / derecha» | ABRIR_PALA / CERRAR_PALA |
+| «toca el claxon» / «prende la luz» | SONIDO / LED |
+| «alto», «detente», «para» | **DETENER** (se ejecuta directo) |
+
+Estados `DESARMADO · GRABANDO · INTERPRETANDO · PROPUESTA · CONFIRMADO · ERROR`. Inicia en **modo LOCAL**; en **ENVÍO** cada propuesta vigente (20 s) exige **Confirmar** y manda **una sola orden**; el movimiento dura lo propuesto (500–1000 ms simulados) y después se envía DETENER. **STOP directo sin IA** (botón fijo, Espacio, Esc). Negaciones, órdenes múltiples, ambigüedad, conversación, silencio y códigos inventados se **rechazan sin movimiento**. Error de IA, 429 (cuota), timeout, JSON inválido, caída del WSS o fallo REST → invalida la propuesta, vuelve a LOCAL y **no reenvía**. Sin micrófono o con permiso denegado hay una **entrada de texto de prueba** identificada. Archivos: `assets/js/voz/` (audio-manager, ai-client, command-controller, config, VistaVoz), `assets/css/voz.css`, servicio en [`servicio-ia/`](servicio-ia/README.md). Pruebas: `node --test tests/voz/*.test.mjs` (12) y `python -m unittest discover -s servicio-ia/tests` (13).
 
 ## Práctica 4.3 · Plataforma comercial
 

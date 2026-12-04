@@ -25,6 +25,7 @@
   <link href="assets/css/admin.css" rel="stylesheet">
   <link href="assets/css/gestos.css" rel="stylesheet">
   <link href="assets/css/sensores.css" rel="stylesheet">
+  <link href="assets/css/voz.css" rel="stylesheet">
 </head>
 <body>
   <a class="visually-hidden-focusable skip-link" href="#zonaControl">Saltar al control</a>
@@ -53,6 +54,10 @@
         <button type="button" class="vista-tab" role="tab" id="tabSensores" data-vista="sensores"
                 aria-selected="false" aria-controls="vistaSensores" tabindex="-1" hidden>
           <i class="bi bi-phone-vibrate" aria-hidden="true"></i><span>Sensores</span>
+        </button>
+        <button type="button" class="vista-tab" role="tab" id="tabVoz" data-vista="voz"
+                aria-selected="false" aria-controls="vistaVoz" tabindex="-1" hidden>
+          <i class="bi bi-mic" aria-hidden="true"></i><span>Voz</span>
         </button>
         <button type="button" class="vista-tab" role="tab" id="tabMonitoreo" data-vista="monitoreo"
                 aria-selected="false" aria-controls="vistaMonitoreo" tabindex="-1">
@@ -414,6 +419,93 @@
         </button>
         <button type="button" class="btn s-btn-detener" id="sBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> STOP</button>
         <p class="visually-hidden" id="sAyuda">Mantén presionado para mover; al soltar se envía DETENER. Teclado: mantén la tecla M.</p>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA VOZ (práctica 5.3 integrada) ===================== -->
+    <section class="voz" id="vistaVoz" role="tabpanel" aria-labelledby="tabVoz" hidden>
+      <!-- 1. Preparar -->
+      <article class="panel" aria-labelledby="vTitulo">
+        <div class="v-encabezado">
+          <h2 id="vTitulo" class="panel-title mb-0"><i class="bi bi-mic" aria-hidden="true"></i> Control por voz con IA</h2>
+          <span class="v-estado" id="vEstado" role="status" aria-live="polite">DESARMADO</span>
+        </div>
+        <div class="v-fila">
+          <label class="v-etq" for="vProveedor">Proveedor de IA</label>
+          <select class="form-select form-select-sm" id="vProveedor"></select>
+        </div>
+        <p class="v-nota">Servicio de IA: <b id="vIndIA" data-estado="comprobando">Comprobando…</b></p>
+        <div class="v-modo" role="group" aria-label="Modo de operación">
+          <button type="button" class="v-btn-modo local activo" id="vBtnModoLocal" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i> LOCAL (prueba)</button>
+          <button type="button" class="v-btn-modo envio" id="vBtnModoEnvio" aria-pressed="false"><i class="bi bi-send" aria-hidden="true"></i> ENVÍO (real)</button>
+        </div>
+        <p class="v-nota text-warning" id="vFaltas" aria-live="polite"></p>
+        <p class="v-privacidad"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Tu voz se envía al proveedor de IA elegido (Groq o Google) solo para interpretarla; no se guarda. No grabes a otras personas.</p>
+      </article>
+
+      <!-- 2. Micrófono -->
+      <article class="panel v-micro" id="vMicro" aria-labelledby="vTituloMic">
+        <h2 id="vTituloMic" class="visually-hidden">Micrófono</h2>
+        <canvas class="v-onda" id="vOnda" aria-hidden="true"></canvas>
+        <div class="v-tiempo"><span id="vTiempo">0.0 / 8.0 s</span><div class="v-tiempo-barra"><div id="vTiempoBarra"></div></div></div>
+        <div class="v-botones">
+          <button type="button" class="v-btn-grabar" id="vBtnGrabar"><i class="bi bi-mic-fill" aria-hidden="true"></i> Grabar</button>
+          <button type="button" class="v-btn-finalizar" id="vBtnFinalizar" hidden><i class="bi bi-stop-fill" aria-hidden="true"></i> Finalizar</button>
+          <button type="button" class="btn btn-outline-light v-btn-cancelar" id="vBtnCancelar" disabled><i class="bi bi-x-lg" aria-hidden="true"></i> Cancelar</button>
+        </div>
+        <p class="v-nota text-center">Di <b>una sola</b> orden corta, por ejemplo «sube la pala».</p>
+        <details class="v-texto" id="vTextoBloque">
+          <summary><i class="bi bi-keyboard" aria-hidden="true"></i> ENTRADA DE TEXTO DE PRUEBA (sin micrófono)</summary>
+          <form id="vFormTexto" class="v-form-texto">
+            <label class="visually-hidden" for="vTexto">Instrucción escrita de prueba</label>
+            <input class="form-control" id="vTexto" maxlength="200" placeholder="Escribe una instrucción, p. ej. «avanza»" autocomplete="off">
+            <button class="btn btn-outline-warning" type="submit" id="vEnviarTexto">Interpretar</button>
+          </form>
+        </details>
+      </article>
+
+      <!-- 3. Resultado de la IA y confirmación -->
+      <article class="panel" aria-labelledby="vTituloRes">
+        <h2 id="vTituloRes" class="panel-title"><i class="bi bi-stars" aria-hidden="true"></i> Lo que entendió la IA</h2>
+        <dl class="v-cadena">
+          <div><dt>Transcripción</dt><dd id="vTranscripcion">—</dd></div>
+          <div><dt>Resultado</dt><dd id="vResultado">—</dd></div>
+          <div><dt>Latencia</dt><dd id="vLatencia">—</dd></div>
+        </dl>
+        <div class="v-propuesta" id="vPropuesta" hidden>
+          <span class="v-etq">Propuesta (aún no enviada)</span>
+          <span class="v-codigo" id="vCodigo">—</span>
+          <span class="v-nota">Duración: <b id="vDuracion">—</b> · <span id="vVigenciaTxt">vigente</span></span>
+          <div class="v-vigencia" aria-hidden="true"><div id="vVigencia"></div></div>
+          <div class="v-confirmar">
+            <button type="button" class="btn v-btn-confirmar" id="vBtnConfirmar">Confirmar</button>
+            <button type="button" class="btn btn-outline-secondary" id="vBtnDescartar">Descartar</button>
+          </div>
+        </div>
+        <dl class="v-cadena mt-2">
+          <div><dt>1 · Solicitado</dt><dd id="vCmdSolicitado">—</dd></div>
+          <div><dt>2 · HTTP</dt><dd id="vCmdHttp">—</dd></div>
+          <div><dt>3 · Evento WSS</dt><dd id="vCmdEvento">—</dd></div>
+        </dl>
+      </article>
+
+      <!-- 4. Frases y registro -->
+      <article class="panel" aria-labelledby="vTituloFrases">
+        <h2 id="vTituloFrases" class="panel-title"><i class="bi bi-chat-quote" aria-hidden="true"></i> ¿Qué puedo decir?</h2>
+        <table class="v-tabla">
+          <thead><tr><th scope="col">Ejemplos</th><th scope="col">Comando · código</th></tr></thead>
+          <tbody id="vFrases"></tbody>
+        </table>
+        <p class="v-nota">Se rechazan sin moverse: negaciones («no avances»), varias órdenes («avanza y gira»), frases ambiguas, conversación y silencio.</p>
+        <details class="v-registro">
+          <summary>Registro</summary>
+          <ol class="v-consola" id="vConsola" aria-live="polite"></ol>
+        </details>
+      </article>
+
+      <!-- STOP siempre a la mano (no pasa por la IA) -->
+      <div class="v-barra-fija">
+        <button type="button" class="btn v-btn-detener" id="vBtnDetener" aria-keyshortcuts="Escape Space"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> STOP (directo, sin IA)</button>
       </div>
     </section>
 

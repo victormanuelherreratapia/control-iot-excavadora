@@ -16,7 +16,8 @@
 //     ├─ ServicioMonitoreo  (último movimiento + 10 movimientos: REST + WSS)
 //     ├─ VistaMonitoreo     (tarjeta y tabla)
 //     ├─ VistaGestos        (5.1: cámara + MediaPipe → mismos comandos y mismo WSS)
-//     └─ VistaSensores      (5.2: giroscopio + acelerómetro del teléfono)
+//     ├─ VistaSensores      (5.2: giroscopio + acelerómetro del teléfono)
+//     └─ VistaVoz           (5.3: voz → IA (servicio auxiliar) → propuesta → confirmación)
 //
 //     ├─ Sesion / PantallaAcceso / BarraSesion (4.3: login, invitado, Mis vehículos)
 //     └─ VistaAdministracion (ADMIN) · VistaCuenta (USUARIO)
@@ -45,6 +46,7 @@ import { VistaMonitoreo } from "./VistaMonitoreo.js";
 import { ServicioMonitoreo } from "./ServicioMonitoreo.js";
 import { VistaGestos } from "./gestos/VistaGestos.js";
 import { VistaSensores } from "./sensores/VistaSensores.js";
+import { VistaVoz } from "./voz/VistaVoz.js";
 
 class AplicacionControl {
   #ui = new Interfaz();
@@ -68,6 +70,8 @@ class AplicacionControl {
   #navegacion;
   #gestos = null;         // fuente de control por gestos (pestaña GESTOS)
   #sensores = null;       // fuente de control por sensores del teléfono (pestaña SENSORES)
+  #voz = null;            // fuente de control por voz con IA (pestaña VOZ)
+  #catalogoVoz = new Set();
   #ws;
   #joystick;
   #catalogoListo = false;
@@ -127,6 +131,7 @@ class AplicacionControl {
     this.#ui.configurarPantallaCompleta();
     this.#crearGestos();
     this.#crearSensores();
+    this.#crearVoz();
     this.#configurarMonitoreo();
     this.#cargarDatos();
   }
@@ -151,6 +156,7 @@ class AplicacionControl {
     this.#saliendo = true;
     this.#gestos?.cerrar("Sesión cerrada");
     this.#sensores?.cerrar("Sesión cerrada");
+    this.#voz?.cerrar("Sesión cerrada");
     this.#ws?.detener();
     this.#mando.cancelar();
     Sesion.cerrar(aviso);
@@ -167,6 +173,8 @@ class AplicacionControl {
         else this.#gestos?.actualizar();
         if (vista !== "sensores") this.#sensores?.cerrar("Cambio de fuente: se salió de SENSORES");
         else this.#sensores?.actualizar();
+        if (vista !== "voz") this.#voz?.cerrar("Cambio de fuente: se salió de VOZ");
+        else this.#voz?.actualizar();
         if (vista === "monitoreo" && !document.body.classList.contains("sin-unidad")) {
           this.#monitoreo.sincronizar("volver a MONITOREO");
         }
@@ -207,9 +215,11 @@ class AplicacionControl {
           this.#monitoreo.sinConexion();
           this.#gestos?.desarmarPorFuera("WebSocket desconectado");
           this.#sensores?.desarmarPorFuera("WebSocket desconectado");
+          this.#voz?.desarmarPorFuera("WebSocket desconectado");
         }
         this.#gestos?.actualizar();
         this.#sensores?.actualizar();
+        this.#voz?.actualizar();
       },
       onMensaje: (evt) => this.#manejarEvento(evt),
       // El servidor rechazó o cerró el canal: se revisa si la sesión sigue vigente
@@ -247,6 +257,7 @@ class AplicacionControl {
     this.#monitoreo.recibirEvento(evt);
     this.#gestos?.recibirEvento(evt);
     this.#sensores?.recibirEvento(evt);
+    this.#voz?.recibirEvento(evt);
   }
 
   // ---------------- Joystick ----------------
@@ -324,6 +335,7 @@ class AplicacionControl {
   #detenerTodo(fuente) {
     this.#gestos?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });   // el DETENER lo envía la línea de abajo
     this.#sensores?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });
+    this.#voz?.desarmarPorFuera(`DETENER (${fuente})`, { detener: false });
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#comandos.solicitar(COMANDO_DETENER, fuente);
@@ -358,6 +370,7 @@ class AplicacionControl {
   #ordenRechazada() {
     this.#gestos?.desarmarPorFuera("La API rechazó la orden", { detener: false });
     this.#sensores?.desarmarPorFuera("La API rechazó la orden", { detener: false });
+    this.#voz?.desarmarPorFuera("La API rechazó la orden", { detener: false });
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#torreta.volver();
@@ -376,6 +389,8 @@ class AplicacionControl {
     this.#demo.actualizarBotones();
     if (this.#demo.activa) this.#gestos?.desarmarPorFuera("DEMO en ejecución", { detener: false });
     if (this.#demo.activa) this.#sensores?.desarmarPorFuera("DEMO en ejecución", { detener: false });
+    if (this.#demo.activa) this.#voz?.desarmarPorFuera("DEMO en ejecución", { detener: false });
+    this.#voz?.actualizar();
     this.#gestos?.actualizar();
     this.#sensores?.actualizar();
   }
@@ -418,6 +433,27 @@ class AplicacionControl {
     document.getElementById("tabSensores").hidden = false;
   }
 
+  #crearVoz() {
+    this.#voz = new VistaVoz({
+      // Mismo servicio único de CONTROL: la IA solo propone; la orden confirmada va por las 21 APIs
+      enviar: (nombre) => this.#comandos.solicitar(nombre, "voz"),
+      token: () => Sesion.token(),
+      idVehiculo: () => CONFIG.VEHICULO_ID,
+      catalogo: () => this.#catalogoVoz,
+      detenerDesarmado: (motivo) => this.#detenerTodo(motivo),
+      faltasExternas: () => {
+        const f = [];
+        if (!this.#wsEnLinea) f.push("WebSocket en línea");
+        if (!this.#catalogoListo) f.push("catálogo de comandos");
+        else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
+        if (this.#demo.activa) f.push("que termine la DEMO");
+        return f;
+      },
+    });
+    this.#voz.iniciar();
+    document.getElementById("tabVoz").hidden = false;
+  }
+
   // ---------------- Carga inicial ----------------
   async #cargarDatos() {
     const [rVehiculo, rComandos] = await Promise.allSettled([this.#api.vehiculo(), this.#api.comandos()]);
@@ -426,6 +462,9 @@ class AplicacionControl {
 
     if (rComandos.status === "fulfilled" && Array.isArray(rComandos.value)) {
       this.#comandos.cargarCatalogo(rComandos.value);
+      const activosVoz = rComandos.value.filter((c) => c && (Number(c.activo) === 1 || c.activo === true));
+      this.#catalogoVoz = new Set(activosVoz.map((c) => c.nombre));
+      this.#voz?.pintarCatalogo(activosVoz.map((c) => ({ nombre: c.nombre, codigo: c.codigo })));
       this.#sensores?.pintarTactiles(rComandos.value
         .filter((c) => c && (Number(c.activo) === 1 || c.activo === true))
         .map((c) => ({ nombre: c.nombre, codigo: c.codigo })));

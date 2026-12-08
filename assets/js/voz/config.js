@@ -8,7 +8,7 @@ export const CONFIG_VOZ = Object.freeze({
   URL_INTERPRETAR: "https://vehiculoiot-victor.duckdns.org/voice/interpret",
   URL_SALUD: "https://vehiculoiot-victor.duckdns.org/voice/salud",
   PROVEEDORES: Object.freeze([
-    { id: "groq", nombre: "Groq · Whisper + Llama (gratis)" },
+    { id: "groq", nombre: "Groq · Whisper + GPT-OSS (gratis)" },
     { id: "gemini", nombre: "Gemini · audio directo (gratis)" },
   ]),
   MAX_GRABACION_MS: 8000,
@@ -19,6 +19,15 @@ export const CONFIG_VOZ = Object.freeze({
   DURACION_MIN_MS: 500,
   DURACION_MAX_MS: 1000,
   SALUD_CADA_MS: 60000,
+  // Detección de voz: la grabación termina sola al callarse
+  VAD: Object.freeze({
+    UMBRAL_MIN: 0.02,      // nivel RMS mínimo considerado voz
+    FACTOR_RUIDO: 2.5,     // o 2.5 × el ruido de fondo medido al inicio
+    SILENCIO_MS: 900,      // silencio después de hablar = fin de la orden
+    VOZ_MIN_MS: 250,       // menos voz que esto se trata como ruido
+    ESPERA_MAX_MS: 6000,   // nadie habló: se reinicia la escucha (manos libres)
+  }),
+  PAUSA_MANOS_LIBRES_MS: 600,   // espera entre una orden y la siguiente escucha
 });
 
 /** Códigos que la voz puede proponer (los mismos del catálogo real). */

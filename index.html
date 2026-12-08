@@ -439,6 +439,11 @@
           <button type="button" class="v-btn-modo local activo" id="vBtnModoLocal" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i> LOCAL (prueba)</button>
           <button type="button" class="v-btn-modo envio" id="vBtnModoEnvio" aria-pressed="false"><i class="bi bi-send" aria-hidden="true"></i> ENVÍO (real)</button>
         </div>
+        <label class="v-manos" id="vManosBloque" for="vManosLibres">
+          <input type="checkbox" class="form-check-input" id="vManosLibres" role="switch" disabled>
+          <span><b><i class="bi bi-soundwave" aria-hidden="true"></i> Manos libres</b>
+            <small>Solo en ENVÍO. Escucha continua: cada orden válida se envía sola al callarte, sin Confirmar. Apagado por defecto.</small></span>
+        </label>
         <p class="v-nota text-warning" id="vFaltas" aria-live="polite"></p>
         <p class="v-privacidad"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Tu voz se envía al proveedor de IA elegido (Groq o Google) solo para interpretarla; no se guarda. No grabes a otras personas.</p>
       </article>
@@ -453,7 +458,7 @@
           <button type="button" class="v-btn-finalizar" id="vBtnFinalizar" hidden><i class="bi bi-stop-fill" aria-hidden="true"></i> Finalizar</button>
           <button type="button" class="btn btn-outline-light v-btn-cancelar" id="vBtnCancelar" disabled><i class="bi bi-x-lg" aria-hidden="true"></i> Cancelar</button>
         </div>
-        <p class="v-nota text-center">Di <b>una sola</b> orden corta, por ejemplo «sube la pala».</p>
+        <p class="v-nota text-center">Di <b>una sola</b> orden corta, por ejemplo «sube la pala», y quédate callado: la grabación termina sola.</p>
         <details class="v-texto" id="vTextoBloque">
           <summary><i class="bi bi-keyboard" aria-hidden="true"></i> ENTRADA DE TEXTO DE PRUEBA (sin micrófono)</summary>
           <form id="vFormTexto" class="v-form-texto">

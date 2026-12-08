@@ -1,4 +1,4 @@
-fastapi
+fastapi>=0.115,<0.120
 uvicorn
 python-multipart
 python-dotenv

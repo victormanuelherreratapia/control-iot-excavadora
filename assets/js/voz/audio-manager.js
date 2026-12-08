@@ -13,6 +13,57 @@ export class ErrorAudio extends Error {
 
 const CANDIDATOS = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4", "audio/aac"];
 
+/**
+ * Detector de voz por energía (sin DOM, probado con muestras sintéticas).
+ * Estima el ruido de fondo los primeros 300 ms; hay voz si el nivel RMS
+ * supera max(UMBRAL_MIN, ruido × FACTOR). Tras hablar, SILENCIO_MS sin voz
+ * = fin de la orden. Si nadie habla en ESPERA_MAX_MS = "sin-voz".
+ */
+export class DetectorVoz {
+  #cfg;
+  #inicio = null;
+  #ruido = 0;
+  #nRuido = 0;
+  #vozDesde = null;
+  #ultimaVoz = null;
+  #vozMs = 0;
+  #previo = null;
+
+  constructor(cfg) { this.#cfg = cfg; }
+
+  /** @returns {"calibrando"|"esperando"|"hablando"|"fin"|"sin-voz"} */
+  actualizar(rms, t) {
+    if (this.#inicio === null) this.#inicio = t;
+    const dt = this.#previo === null ? 0 : t - this.#previo;
+    this.#previo = t;
+    if (t - this.#inicio < 300) {
+      this.#ruido = (this.#ruido * this.#nRuido + rms) / (this.#nRuido + 1);
+      this.#nRuido += 1;
+      return "calibrando";
+    }
+    const umbral = Math.max(this.#cfg.UMBRAL_MIN, this.#ruido * this.#cfg.FACTOR_RUIDO);
+    if (rms >= umbral) {
+      if (this.#vozDesde === null) this.#vozDesde = t;
+      this.#ultimaVoz = t;
+      this.#vozMs += dt;
+      return "hablando";
+    }
+    if (this.#ultimaVoz !== null && this.#vozMs >= this.#cfg.VOZ_MIN_MS && t - this.#ultimaVoz >= this.#cfg.SILENCIO_MS) return "fin";
+    if (this.#ultimaVoz !== null && this.#vozMs < this.#cfg.VOZ_MIN_MS && t - this.#ultimaVoz >= this.#cfg.SILENCIO_MS) {
+      this.#ultimaVoz = null; this.#vozDesde = null; this.#vozMs = 0;   // ruido corto: se ignora
+    }
+    if (this.#ultimaVoz === null && t - this.#inicio >= this.#cfg.ESPERA_MAX_MS) return "sin-voz";
+    return this.#ultimaVoz === null ? "esperando" : "hablando";
+  }
+}
+
+/** Nivel RMS (0–1) de un buffer de getByteTimeDomainData. */
+export function nivelRms(datos) {
+  let suma = 0;
+  for (let i = 0; i < datos.length; i++) { const v = (datos[i] - 128) / 128; suma += v * v; }
+  return Math.sqrt(suma / datos.length);
+}
+
 export class GrabadorAudio {
   #cfg;
   #alOnda;
@@ -27,11 +78,15 @@ export class GrabadorAudio {
   #tope = null;
   #resolverFin = null;
   #cancelado = false;
+  #alSilencio;
+  #detector = null;
+  #avisado = false;
 
-  constructor({ cfg, alOnda = () => {}, alAutoFin = () => {} }) {
+  constructor({ cfg, alOnda = () => {}, alAutoFin = () => {}, alSilencio = () => {} }) {
     this.#cfg = cfg;
     this.#alOnda = alOnda;
     this.#alAutoFin = alAutoFin;
+    this.#alSilencio = alSilencio;      // ("fin" | "sin-voz") cuando el detector de voz decide
   }
 
   static soportado() {
@@ -70,6 +125,8 @@ export class GrabadorAudio {
     this.#rec.onstop = () => this.#alDetener();
     this.#rec.start(250);
     this.#inicio = performance.now();
+    this.#detector = new DetectorVoz(this.#cfg.VAD);
+    this.#avisado = false;
     this.#iniciarOnda();
     this.#tope = setTimeout(() => { if (this.grabando) { this.#rec.stop(); this.#alAutoFin(); } }, this.#cfg.MAX_GRABACION_MS);
     return { mime: this.#rec.mimeType || mime || "audio/webm" };
@@ -137,7 +194,12 @@ export class GrabadorAudio {
       const paso = () => {
         if (!this.#analizador) return;
         this.#analizador.getByteTimeDomainData(datos);
-        this.#alOnda(datos, this.transcurrido);
+        const estado = this.#detector?.actualizar(nivelRms(datos), performance.now());
+        this.#alOnda(datos, this.transcurrido, estado);
+        if (!this.#avisado && (estado === "fin" || estado === "sin-voz") && this.grabando) {
+          this.#avisado = true;
+          this.#alSilencio(estado);
+        }
         this.#raf = requestAnimationFrame(paso);
       };
       paso();

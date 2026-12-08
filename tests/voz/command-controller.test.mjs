@@ -162,3 +162,31 @@ test("fallo de IA (429/timeout/WSS) invalida la propuesta", () => {
   assert.equal(c.estado, "ERROR");
   assert.equal(c.modoEnvio, false);
 });
+
+test("manos libres: solo en ENVÍO, confirma sola la propuesta válida y nunca las rechazadas", async () => {
+  const { c, enviados, avanzar } = crear();
+  assert.equal(c.establecerManosLibres(true), false, "en LOCAL no se activa");
+  c.establecerModoEnvio(true);
+  assert.equal(c.establecerManosLibres(true), true);
+  c.recibir(ok("GIRAR_DERECHA", 600, "gira a la derecha"), CAT);
+  await avanzar(0);
+  assert.deepEqual(enviados, ["GIRAR_DERECHA"]);
+  await avanzar(600);
+  assert.deepEqual(enviados, ["GIRAR_DERECHA", "DETENER"]);
+  c.recibir({ valido: false, transcripcion: "no avances", codigo: null, duracion_ms: 0 }, CAT);
+  c.recibir(ok("INVENTADO"), CAT);
+  await avanzar(0);
+  assert.equal(enviados.length, 2, "lo rechazado no se envía");
+});
+
+test("manos libres se apaga al cambiar a LOCAL o ante un fallo", () => {
+  const { c } = crear();
+  c.establecerModoEnvio(true);
+  c.establecerManosLibres(true);
+  c.fallo("429");
+  assert.equal(c.manosLibres, false);
+  c.establecerModoEnvio(true);
+  c.establecerManosLibres(true);
+  c.establecerModoEnvio(false);
+  assert.equal(c.manosLibres, false);
+});

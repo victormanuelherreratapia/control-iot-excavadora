@@ -32,6 +32,7 @@ export class VistaVoz {
   #reloj = null;
   #ultimaSolicitud = null;
   #proveedores = {};
+  #siguiente = null;          // temporizador de la próxima escucha (manos libres)
 
   /**
    * @param {{ enviar:(n:string)=>Promise<boolean|undefined>, token:()=>string, idVehiculo:()=>number,
@@ -47,6 +48,7 @@ export class VistaVoz {
       cfg: CONFIG_VOZ,
       alOnda: (datos, ms) => this.#onda(datos, ms),
       alAutoFin: () => this.#finAutomatico(),
+      alSilencio: (estado) => this.#silencio(estado),
     });
     this.#controlador = new ControladorVoz({
       cfg: CONFIG_VOZ,
@@ -81,6 +83,7 @@ export class VistaVoz {
     $("vBtnDetener").addEventListener("click", () => this.detener("Botón STOP (voz)"));
     $("vBtnModoLocal").addEventListener("click", () => this.#controlador.establecerModoEnvio(false));
     $("vBtnModoEnvio").addEventListener("click", () => this.#modoEnvio());
+    $("vManosLibres").addEventListener("change", (e) => this.#alternarManosLibres(e.target.checked));
     $("vFormTexto").addEventListener("submit", (e) => { e.preventDefault(); this.#enviarTexto(); });
 
     document.addEventListener("keydown", (e) => {
@@ -138,6 +141,7 @@ export class VistaVoz {
 
   /** STOP directo: no pasa por la IA. En modo LOCAL también se envía (lo hace CONTROL). */
   detener(motivo) {
+    this.#controlador.establecerManosLibres(false, motivo);
     if (this.#grabador.grabando) this.#grabador.cancelar();
     if (this.#controlador.modoEnvio) this.#controlador.detener(motivo);
     else {
@@ -149,6 +153,8 @@ export class VistaVoz {
 
   /** Salir de la pestaña, pantalla oculta o cambio de fuente. */
   cerrar(motivo = "Salida de la vista VOZ") {
+    this.#controlador.establecerManosLibres(false, motivo);
+    clearTimeout(this.#siguiente);
     if (this.#grabador.grabando) this.#grabador.cancelar();
     if (this.#controlador.modoEnvio || this.#controlador.propuesta) this.#controlador.establecerModoEnvio(false);
     this.#log(motivo, "info");
@@ -185,6 +191,9 @@ export class VistaVoz {
     $("vBtnModoEnvio").classList.toggle("activo", c.modoEnvio);
     $("vBtnModoLocal").setAttribute("aria-pressed", String(!c.modoEnvio));
     $("vBtnModoEnvio").setAttribute("aria-pressed", String(c.modoEnvio));
+    $("vManosLibres").disabled = !c.modoEnvio;
+    $("vManosLibres").checked = c.manosLibres;
+    $("vManosBloque").classList.toggle("activo", c.manosLibres);
 
     const grabando = this.#grabador.grabando;
     const ocupado = c.estado === "INTERPRETANDO";
@@ -205,7 +214,7 @@ export class VistaVoz {
 
     const f = this.#faltas();
     $("vFaltas").textContent = c.modoEnvio
-      ? "ENVÍO: cada propuesta se manda solo cuando presionas Confirmar."
+      ? (c.manosLibres ? "MANOS LIBRES: di una orden y espera; se envía sola al callarte. «Alto» o STOP detienen." : "ENVÍO: cada propuesta se manda solo cuando presionas Confirmar (o activa Manos libres).")
       : (f.length ? `Para ENVÍO falta: ${f.join(", ")}.` : "Prueba en LOCAL; cuando las propuestas sean correctas, pasa a ENVÍO.");
   }
 
@@ -221,10 +230,12 @@ export class VistaVoz {
 
   // ---------------- Grabación e interpretación ----------------
   async #grabar() {
+    clearTimeout(this.#siguiente);
+    if (this.#grabador.grabando || this.#controlador.estado === "INTERPRETANDO") return;
     try {
       this.#controlador.grabando();
       const { mime } = await this.#grabador.iniciar();
-      this.#log(`Grabando (${mime}) · máximo 8 s`, "info");
+      if (!this.#controlador.manosLibres) this.#log(`Escuchando (${mime}) · se detiene sola al callarte (máx. 8 s)`, "info");
     } catch (e) {
       this.#controlador.cancelarGrabacion(e.message);
       this.#log(e.message, "error");
@@ -256,6 +267,33 @@ export class VistaVoz {
     } catch (e) {
       this.#errorAudio(e);
     }
+  }
+
+  /** El detector de voz decidió: "fin" (te callaste) o "sin-voz" (nadie habló). */
+  #silencio(estado) {
+    if (estado === "fin") { this.#finalizar(); return; }
+    this.#grabador.cancelar();
+    this.#controlador.cancelarGrabacion(this.#controlador.manosLibres ? "" : "No se escuchó ninguna orden");
+    if (!this.#controlador.manosLibres) this.#log("No se escuchó ninguna orden", "alerta");
+    this.#continuar();
+  }
+
+  /** Manos libres: vuelve a escuchar después de cada orden. */
+  #continuar() {
+    clearTimeout(this.#siguiente);
+    if (!this.#controlador.manosLibres || !document.body.classList.contains("vista-voz")) return;
+    this.#siguiente = setTimeout(() => this.#grabar(), CONFIG_VOZ.PAUSA_MANOS_LIBRES_MS);
+  }
+
+  #alternarManosLibres(activar) {
+    if (activar && !this.#controlador.modoEnvio) {
+      $("vManosLibres").checked = false;
+      this.#log("Manos libres solo funciona en modo ENVÍO", "alerta");
+      return;
+    }
+    this.#controlador.establecerManosLibres(activar, activar ? "" : "Apagado por el usuario");
+    if (activar) this.#grabar();
+    else { clearTimeout(this.#siguiente); if (this.#grabador.grabando) this.#cancelarGrabacion(); }
   }
 
   #cancelarGrabacion() {
@@ -300,14 +338,15 @@ export class VistaVoz {
       if (e.estado === 0 || e.estado >= 500) { this.#iaOk = false; this.#indicadorIA("error", "No disponible"); }
     }
     this.actualizar();
+    this.#continuar();
   }
 
   // ---------------- Eventos del controlador ----------------
   #alCambio(e) {
     switch (e.tipo) {
       case "PROPUESTA":
-        this.#log(`Propuesta: ${e.propuesta.codigo} (${e.propuesta.duracion_ms} ms)${e.directa ? " · DETENER se ejecuta directo" : " · espera tu confirmación"}`, "solicitud");
-        $("vResultado").textContent = e.directa ? "DETENER (directo)" : "Propuesta lista: revisa y confirma";
+        this.#log(`Propuesta: ${e.propuesta.codigo} (${e.propuesta.duracion_ms} ms)${e.directa ? " · DETENER se ejecuta directo" : e.automatica ? " · confirmada automáticamente (manos libres)" : " · espera tu confirmación"}`, "solicitud");
+        $("vResultado").textContent = e.directa ? "DETENER (directo)" : e.automatica ? `Enviado automáticamente (manos libres): ${e.propuesta.codigo}` : "Propuesta lista: revisa y confirma";
         $("vResultado").dataset.tipo = "ok";
         break;
       case "RECHAZO":
@@ -341,6 +380,11 @@ export class VistaVoz {
         break;
       case "DETENER":
         this.#log(`DETENER: ${e.motivo}`, "alerta");
+        break;
+      case "MANOS_LIBRES":
+        $("vManosLibres").checked = e.activo;
+        this.#log(e.activo ? "MANOS LIBRES activado: cada orden válida se envía sin confirmar" : `Manos libres apagado${e.motivo ? ` (${e.motivo})` : ""}`, e.activo ? "ok" : "alerta");
+        if (!e.activo) { clearTimeout(this.#siguiente); if (this.#grabador.grabando) this.#grabador.cancelar(); }
         break;
       case "MODO":
         this.#log(e.envio ? "Modo ENVÍO: cada propuesta exige Confirmar" : "Modo LOCAL: nada se envía", e.envio ? "ok" : "info");

@@ -17,7 +17,7 @@ Respuesta: `{valido, transcripcion, codigo, duracion_ms, motivo, proveedor, mode
 - Claves solo en `.env` del servidor (`.gitignore`). `.env.example` no tiene valores reales. CORS solo para GitHub Pages y Live Server (**CORS no es autenticación**).
 
 ## Claves gratuitas (sin facturación)
-- **Groq:** https://console.groq.com/keys → Create API Key (Free Plan). Modelos: `whisper-large-v3-turbo` y un chat con JSON (p. ej. `llama-3.1-8b-instant`; confírmalo en la consola). Límites: https://console.groq.com/docs/rate-limits
+- **Groq:** https://console.groq.com/keys → Create API Key (Free Plan). Modelos: `whisper-large-v3-turbo` y un chat con JSON (p. ej. `openai/gpt-oss-20b`, reemplazo oficial de `llama-3.1-8b-instant`; confírmalo en la consola). Límites: https://console.groq.com/docs/rate-limits
 - **Gemini (opcional):** https://aistudio.google.com/apikey → crear clave en un proyecto **sin facturación**; modelo con audio y JSON gratuito (p. ej. `gemini-2.5-flash`). Precios/cuotas: https://ai.google.dev/gemini-api/docs/pricing
 
 Las cuotas gratuitas son limitadas y pueden cambiar; AWS cobra aparte.

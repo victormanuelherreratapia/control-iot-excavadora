@@ -54,7 +54,7 @@ class ProveedorGroq(Proveedor):
     def __init__(self):
         self.clave = os.getenv("GROQ_API_KEY", "")
         self.stt = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo")
-        self.modelo = os.getenv("GROQ_CHAT_MODEL", "llama-3.1-8b-instant")
+        self.modelo = os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b")
         self._cliente = None
 
     @property
@@ -86,7 +86,7 @@ class ProveedorGroq(Proveedor):
             r = self._c().chat.completions.create(
                 model=self.modelo,
                 messages=[{"role": "system", "content": instruccion}, {"role": "user", "content": texto}],
-                response_format={"type": "json_object"}, temperature=0.0, max_tokens=150,
+                response_format={"type": "json_object"}, temperature=0.0, max_tokens=800, **({"reasoning_effort": "low"} if "gpt-oss" in self.modelo else {}),
             )
         except Exception as e:  # noqa: BLE001
             raise ErrorProveedor("Cuota gratuita de Groq agotada (429). Espera e intenta más tarde." if _es_cuota(e)

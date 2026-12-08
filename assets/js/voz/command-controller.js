@@ -6,7 +6,9 @@
 //  Estados: DESARMADO · GRABANDO · INTERPRETANDO · PROPUESTA · CONFIRMADO · ERROR
 //  • La IA solo PROPONE. Cada propuesta se valida otra vez aquí contra el
 //    catálogo real, el tipo y el rango 500–1000 ms.
-//  • Cada propuesta vigente (20 s) exige confirmación explícita.
+//  • Cada propuesta vigente (20 s) exige confirmación explícita, salvo que
+//    el usuario active a propósito "Manos libres" (solo en modo ENVÍO,
+//    apagado por defecto): entonces la propuesta VÁLIDA se confirma sola.
 //  • DETENER por voz se ejecuta directo (es la orden segura); el botón STOP
 //    no pasa por la IA.
 //  • Un solo movimiento activo: al terminar su duración simulada se envía
@@ -52,6 +54,7 @@ export class ControladorVoz {
   #finPulso = null;
   #epoca = 0;
   #enVuelo = false;
+  #manosLibres = false;
 
   constructor({ enviar, cfg, alCambio = () => {}, reloj = () => performance.now(),
     programar = (fn, ms) => setTimeout(fn, ms), cancelarProg = (h) => clearTimeout(h) }) {
@@ -68,9 +71,20 @@ export class ControladorVoz {
   get propuesta() { return this.#propuesta; }
   get activo() { return this.#activo; }
   get enVuelo() { return this.#enVuelo; }
+  get manosLibres() { return this.#manosLibres; }
+
+  /** Activa/desactiva la confirmación automática. Solo se permite en modo ENVÍO. */
+  establecerManosLibres(activo, motivo = "") {
+    const nuevo = !!activo && this.#modoEnvio;
+    if (nuevo === this.#manosLibres) return nuevo;
+    this.#manosLibres = nuevo;
+    this.#alCambio({ tipo: "MANOS_LIBRES", activo: nuevo, motivo });
+    return nuevo;
+  }
 
   /** LOCAL ↔ ENVÍO. Cambiar de modo cancela la propuesta y detiene lo activo. */
   establecerModoEnvio(envio) {
+    this.establecerManosLibres(false, "Cambio de modo");
     this.#invalidar("Cambio de modo");
     if (this.#activo) this.detener("Cambio de modo");
     this.#modoEnvio = !!envio;
@@ -98,7 +112,8 @@ export class ControladorVoz {
     }
     this.#propuesta = { ...v.propuesta, id: ++this.#ids, expira: this.#reloj() + this.#cfg.VIGENCIA_PROPUESTA_MS };
     this.#fijar("PROPUESTA");
-    this.#alCambio({ tipo: "PROPUESTA", propuesta: this.#propuesta });
+    this.#alCambio({ tipo: "PROPUESTA", propuesta: this.#propuesta, automatica: this.#manosLibres && this.#modoEnvio });
+    if (this.#manosLibres && this.#modoEnvio) this.confirmar(this.#propuesta.id);   // confirmación automática elegida por el usuario
     return v;
   }
 
@@ -156,6 +171,7 @@ export class ControladorVoz {
 
   /** Fallo de IA, 429, timeout, JSON inválido, WSS o REST: desarma sin reenviar. */
   fallo(motivo, { detener = true } = {}) {
+    this.establecerManosLibres(false, motivo);
     this.#invalidar(motivo);
     const habiaMovimiento = !!this.#activo;
     if (habiaMovimiento && detener) this.detener(`Fallo: ${motivo}`);

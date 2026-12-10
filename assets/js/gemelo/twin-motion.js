@@ -87,7 +87,13 @@ export function paso(e, dtSeg, ahoraMs) {
     const a = ARTICULACIONES[m.art];
     const nuevo = e[m.art] + m.dir * a.velocidad * dt;
     const lim = acotar(nuevo, a.min, a.max);
+    const delta = lim - e[m.art];
     e[m.art] = a.min === null && a.max === null ? normalizarGrados(lim) : lim;
+    // articulaciones acopladas: siguen al brazo y se detienen en silencio en su tope
+    for (const [art, k] of Object.entries(m.acople ?? {})) {
+      const b = ARTICULACIONES[art];
+      e[art] = acotar(e[art] + k * delta, b.min, b.max);
+    }
     if (lim !== nuevo) {
       eventos.push({ tipo: "LIMITE", codigo: e.activo.codigo, articulacion: m.art });
       detener(e);

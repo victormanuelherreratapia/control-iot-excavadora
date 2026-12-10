@@ -110,14 +110,31 @@ body.gemelo-real .g3-real { border-color: var(--amarillo); }
 .g3-mini { position: fixed; right: .75rem; bottom: .75rem; width: 340px; height: 220px; z-index: 1050; border-radius: 12px;
   overflow: hidden; border: 2px solid var(--borde); background: #1d2127; box-shadow: 0 10px 30px rgba(0,0,0,.45); cursor: pointer; }
 .g3-mini[hidden] { display: none; }
-.g3-mini-cerrar { position: absolute; top: .25rem; right: .25rem; z-index: 1; width: 1.7rem; height: 1.7rem; border-radius: 7px;
-  border: 0; background: rgba(10, 12, 15, .75); color: var(--texto); display: grid; place-items: center; font-size: .8rem; }
+.g3-mini-botones { position: absolute; top: .25rem; right: .25rem; z-index: 1; display: flex; gap: .25rem; }
+.g3-mini-botones button { width: 1.8rem; height: 1.8rem; border-radius: 7px; border: 0; background: rgba(10, 12, 15, .78);
+  color: var(--texto); display: grid; place-items: center; font-size: .85rem; }
+.g3-mini-botones button:hover { background: rgba(40, 44, 52, .95); color: var(--amarillo); }
+.g3-mini-botones button:disabled { opacity: .35; }
+/* Tamaños del mini gemelo (elige con − / +; se recuerda en este navegador) */
+.g3-mini[data-tam="1"] { width: 260px; height: 170px; }
+.g3-mini[data-tam="3"] { width: 480px; height: 310px; }
+.g3-mini[data-tam="4"] { width: min(640px, 46vw); height: min(410px, 52vh); }
 body.gemelo-real .g3-mini { border-color: var(--amarillo); }
 @media (max-width: 600px) { .g3-mini { width: 170px; height: 115px; right: .5rem; bottom: .5rem; } }
 body.sin-unidad .g3-mini { display: none !important; }
 /* En SENSORES y VOZ la barra «Mantén para mover» / STOP va fija abajo:
    el mini gemelo sube para no tapar nunca el botón STOP */
-body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { bottom: 7rem; width: 300px; height: 195px; }
+body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { bottom: 7rem; }
 @media (max-width: 600px) {
   body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { width: 170px; height: 115px; bottom: 6.6rem; right: .5rem; }
+}
+@media (max-width: 600px) {
+  body .g3-mini[data-tam="1"] { width: 140px; height: 95px; }
+  body .g3-mini[data-tam="2"] { width: 170px; height: 115px; }
+  body .g3-mini[data-tam="3"] { width: 230px; height: 150px; }
+  body .g3-mini[data-tam="4"] { width: min(320px, 90vw); height: 205px; }
+}
+/* Computadora: la escena del gemelo ocupa más alto de pantalla */
+@media (min-width: 992px) {
+  .g3-escena { aspect-ratio: auto; height: min(70vh, 760px); }
 }

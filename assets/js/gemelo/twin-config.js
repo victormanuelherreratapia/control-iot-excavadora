@@ -40,7 +40,7 @@ export const COLORES = Object.freeze({
 /** Articulaciones: pose inicial, límites (grados) y velocidad estimada (°/s). */
 export const ARTICULACIONES = Object.freeze({
   torreta:   { inicial: 0,   min: null, max: null, velocidad: 40 },   // giro completo (sin tope)
-  brazo:     { inicial: 32,  min: -10,  max: 50,   velocidad: 25 },   // brazo principal (boom)
+  brazo:     { inicial: 32,  min: 4,    max: 50,   velocidad: 25 },   // brazo principal (boom)
   antebrazo: { inicial: -86,  min: -140, max: -45,  velocidad: 25 },   // brazo secundario (stick), relativo al brazo
   cucharon:  { inicial: 0,   min: -100, max: 60,   velocidad: 35 },   // relativo al antebrazo
 });
@@ -59,13 +59,19 @@ export const DT_MAX_S = 0.1;           // delta acotado tras pausas
  * Códigos REALES del catálogo → movimiento del gemelo.
  *  orugas: velocidad izquierda/derecha (×VEL); articulacion: nombre y sentido.
  */
+/** Grados que gira cada articulación acoplada por cada grado del brazo (estimado visual). */
+export const ACOPLE_BRAZO = Object.freeze({ antebrazo: -0.8, cucharon: -1.6 });
+
 export const MAPA_COMANDOS = Object.freeze({
   AVANZAR:         { tipo: "orugas", izq: 1, der: 1, vel: "VEL_AVANCE" },
   RETROCEDER:      { tipo: "orugas", izq: -1, der: -1, vel: "VEL_AVANCE" },
   GIRAR_IZQUIERDA: { tipo: "orugas", izq: -1, der: 1, vel: "VEL_GIRO" },
   GIRAR_DERECHA:   { tipo: "orugas", izq: 1, der: -1, vel: "VEL_GIRO" },
-  SUBIR_BRAZO:     { tipo: "articulacion", art: "brazo", dir: 1 },
-  BAJAR_BRAZO:     { tipo: "articulacion", art: "brazo", dir: -1 },
+  // El brazo mueve TODO el varillaje (como el juguete, que no tiene comandos para
+  // antebrazo y cucharón): al bajar, el antebrazo se estira y el cucharón se abre
+  // para morder la tierra; al subir, el antebrazo se recoge y el cucharón se cierra.
+  SUBIR_BRAZO:     { tipo: "articulacion", art: "brazo", dir: 1, acople: ACOPLE_BRAZO },
+  BAJAR_BRAZO:     { tipo: "articulacion", art: "brazo", dir: -1, acople: ACOPLE_BRAZO },
   ABRIR_PALA:      { tipo: "articulacion", art: "torreta", dir: 1 },    // «Giro pala izq.» = giro de plataforma
   CERRAR_PALA:     { tipo: "articulacion", art: "torreta", dir: -1 },   // «Giro pala der.»
   SONIDO:          { tipo: "pulso", efecto: "sonido" },

@@ -138,3 +138,20 @@ test("DEMO_MOVIMIENTO usa su duración (acotada) y la reconexión no reproduce n
   assert.equal(c.aceptar, false);
   assert.equal(c.reconexion, true);
 });
+
+test("BAJAR_BRAZO acopla antebrazo y cucharón (cavar) y SUBIR_BRAZO los recoge", () => {
+  const e = estadoInicial();
+  const a0 = e.antebrazo, c0 = e.cucharon;
+  ordenar(e, "BAJAR_BRAZO", 0, 800);
+  for (let t = 0; t < 400; t += 50) paso(e, 0.05, t);
+  assert.ok(e.antebrazo > a0, "el antebrazo se estira al bajar");
+  assert.ok(e.cucharon > c0, "el cucharón se abre al bajar");
+  const a1 = e.antebrazo, c1 = e.cucharon;
+  ordenar(e, "SUBIR_BRAZO", 1000, 800);
+  for (let t = 1000; t < 1400; t += 50) paso(e, 0.05, t);
+  assert.ok(e.antebrazo < a1 && e.cucharon < c1, "al subir se recogen");
+  for (const art of ["antebrazo", "cucharon"]) {
+    const l = ARTICULACIONES[art];
+    assert.ok(e[art] >= l.min && e[art] <= l.max, `${art} dentro de sus límites`);
+  }
+});

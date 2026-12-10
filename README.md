@@ -112,6 +112,7 @@ Joystick · botones · gestos · sensores · voz · pad del gemelo
 | `assets/js/gemelo/twin-config.js` | Medidas (m), colores, límites y velocidades, mapa de comandos del catálogo real, plazo 800 ms |
 | `assets/js/gemelo/twin-model.js` | Modelo articulado con **nodos de nombre estable** (`chassis`, `track_left`, `track_right`, `turret_pivot`, `boom_pivot`, `stick_pivot`, `bucket_pivot`…), brazo «banana» con joroba, antebrazo con cuerno, cucharón con placas en «D», nervios, dientes y varillaje animado, calcomanías «TRUCK» y «970 TOP», zapatas animadas, LED |
 | `assets/js/gemelo/twin-motion.js` | Cinemática pura: orugas diferenciales `v=(vR+vL)/2`, `ω=(vR−vL)/sep`, delta acotado (≤ 0.1 s), límites, un solo movimiento activo |
+| `assets/js/gemelo/twin-escenario.js` | Escenario de **terracería**: terreno de tierra, montículos, piedras, conos, huellas de las orugas, **humo del escape** y **tierra** que el cucharón muerde, carga y descarga formando montoncitos (solo visual) |
 | `assets/js/gemelo/twin-sync.js` | Filtro WSS: solo la unidad seleccionada, solo eventos de movimiento con código conocido, sin duplicados ni obsoletos (fuera de orden o > 15 s), reconexión sin reproducir órdenes |
 | `assets/js/gemelo/VistaGemelo.js` | Escena (sombras, OrbitControls, pantalla completa, restablecer vista, carga con progreso), modos DEMO/REAL, indicadores, pad, sliders, registro |
 | `assets/models/excavadora-970.glb` | Modelo GLB (1.58 MB, 150 mallas, 17 574 triángulos). Si no carga se usa el modelo procedural idéntico |
@@ -123,7 +124,7 @@ Joystick · botones · gestos · sensores · voz · pad del gemelo
 |---|---|
 | AVANZAR / RETROCEDER | ambas orugas ±0.06 m/s |
 | GIRAR_IZQUIERDA / GIRAR_DERECHA | orugas en sentidos opuestos (giro en sitio ≈ 60 °/s) |
-| SUBIR_BRAZO / BAJAR_BRAZO | `boom_pivot` 25 °/s entre −10° y 50° |
+| SUBIR_BRAZO / BAJAR_BRAZO | `boom_pivot` 25 °/s entre 4° y 50°; arrastra el varillaje: al bajar el antebrazo se estira y el cucharón se abre (muerde), al subir se recogen y el cucharón se cierra con tierra |
 | ABRIR_PALA / CERRAR_PALA («Giro pala izq./der.») | `turret_pivot` 40 °/s, giro completo |
 | SONIDO / LED | aviso «SONIDO» 600 ms / enciende o apaga el LED de la cabina |
 | DETENER | detiene todo de inmediato |
@@ -132,7 +133,7 @@ Joystick · botones · gestos · sensores · voz · pad del gemelo
 
 **Indicadores:** modalidad activa (joystick, botón, gestos, sensores, voz o gemelo), modo DEMO/REAL, último comando, pose (simulada / estimada / desconocida), latencia orden→render y WSS→render, servidor→navegador, STOP, API, WSS, RDS, FPS, odometría y ángulos.
 
-**Pruebas:** `node --test tests/gemelo/*.test.mjs` (14 pruebas con datos sintéticos: cinemática, límites, plazo, DETENER, filtro de eventos y reconexión) y prueba de extremo a extremo en Chromium con API y WSS simulados (29 verificaciones, `tests/gemelo/e2e-gemelo.mjs`: DEMO sin POST, DEMO de RDS y «Demo del control» reproducidas en el simulador, REAL con POST + WSS, duplicados, desconocidos, obsoletos, reconexión, caída de WSS, FPS).
+**Pruebas:** `node --test tests/gemelo/*.test.mjs` (15 pruebas con datos sintéticos: cinemática, límites, plazo, DETENER, filtro de eventos y reconexión) y prueba de extremo a extremo en Chromium con API y WSS simulados (31 verificaciones, `tests/gemelo/e2e-gemelo.mjs`: DEMO sin POST, brazo que arrastra antebrazo y cucharón, tamaños del mini gemelo, DEMO de RDS y «Demo del control» reproducidas en el simulador, REAL con POST + WSS, duplicados, desconocidos, obsoletos, reconexión, caída de WSS, FPS).
 
 ## Práctica 4.3 · Plataforma comercial
 

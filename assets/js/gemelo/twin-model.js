@@ -254,7 +254,7 @@ function motor(mats) {
   };
   g.add(tubo(-w * 0.42, -w * 0.12, d * 0.44), tubo(-w * 0.05, w * 0.3, d * 0.44), tubo(-w * 0.42, -w * 0.12, -d * 0.44));
   // escape
-  const escape = malla(new THREE.CylinderGeometry(0.0018, 0.0018, 0.012, 10), mats.negro);
+  const escape = malla(new THREE.CylinderGeometry(0.0018, 0.0018, 0.012, 10), mats.negro, "exhaust");
   escape.position.set(w * 0.12, h / 2 + 0.006, d * 0.3);
   g.add(escape);
   // calcomanías «970 TOP» con franja gris en ambos costados

@@ -53,9 +53,11 @@ Promedio del error absoluto en las filas medibles (sin la escala): **≈ 7 %**. 
 | Articulación (nodo) | Pose inicial | Mínimo | Máximo | Velocidad estimada | Comando del catálogo |
 |---|---:|---:|---:|---:|---|
 | Plataforma (`turret_pivot`, eje Y) | 0° | sin tope | sin tope | 40 °/s | ABRIR_PALA (izq.) · CERRAR_PALA (der.) |
-| Brazo (`boom_pivot`, eje Z) | 32° | −10° | 50° | 25 °/s | SUBIR_BRAZO · BAJAR_BRAZO |
+| Brazo (`boom_pivot`, eje Z) | 32° | 4° | 50° | 25 °/s | SUBIR_BRAZO · BAJAR_BRAZO |
 | Antebrazo (`stick_pivot`, relativo al brazo) | −86° | −140° | −45° | 25 °/s | sin comando (solo prueba manual) |
 | Cucharón (`bucket_pivot`, relativo al antebrazo) | 0° | −100° (recogido) | 60° (abierto) | 35 °/s | sin comando (solo prueba manual) |
+
+**Acople del varillaje** (el juguete solo tiene comandos para el brazo): por cada grado del brazo, el antebrazo gira −0.8° y el cucharón −1.6°. Al bajar, el antebrazo se estira y el cucharón se abre para morder; al subir, se recogen y el cucharón se cierra. Las articulaciones acopladas se quedan en su tope sin detener el brazo. El mínimo del brazo (4°) evita que el cucharón se entierre más de unos milímetros.
 
 Al llegar a un límite el movimiento **se detiene** (no rebota ni sigue «empujando»), y el registro del gemelo lo indica.
 

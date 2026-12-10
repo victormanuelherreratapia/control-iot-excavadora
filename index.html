@@ -699,7 +699,11 @@
 
   <!-- Mini gemelo flotante (mismo lienzo 3D, se muestra fuera de la pestaña GEMELO) -->
   <div class="g3-mini" id="g3Mini" hidden role="button" tabindex="0" aria-label="Abrir el gemelo 3D">
-    <button type="button" class="g3-mini-cerrar" id="g3MiniCerrar" aria-label="Ocultar mini gemelo"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    <div class="g3-mini-botones">
+      <button type="button" id="g3MiniMenos" title="Más chico" aria-label="Mini gemelo más chico"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
+      <button type="button" id="g3MiniMas" title="Más grande" aria-label="Mini gemelo más grande"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+      <button type="button" id="g3MiniCerrar" aria-label="Ocultar mini gemelo"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
   </div>
 
   <!-- Avisos emergentes -->

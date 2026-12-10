@@ -20,6 +20,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { construirExcavadora, enlazarNodos, aplicarPose } from "./twin-model.js";
 import * as Mov from "./twin-motion.js";
 import { FiltroEventos, horaEvento } from "./twin-sync.js";
+import { Escenario } from "./twin-escenario.js";
 import { ARTICULACIONES, MAPA_COMANDOS, MEDIDAS, PLAZO_MS } from "./twin-config.js";
 
 const URL_MODELO = new URL("../../models/excavadora-970.glb", import.meta.url).href;
@@ -36,7 +37,6 @@ const VISTAS = {
   frente:  [0.46, 0.09, 0.02],
   arriba:  [0.0401, 0.55, 0.0001],
 };
-const RASTRO_MAX = 800;
 
 export class VistaGemelo {
   // dependencias
@@ -56,7 +56,7 @@ export class VistaGemelo {
   #ultimoLimite = { art: null, t: 0 };
   // Three.js
   #renderer = null; #escena; #camara; #controles; #nodos = null; #sol;
-  #rastro; #rastroPos; #rastroN = 0;
+  #escenario = null;
   #cargando = false;
   #ultimoFrame = 0; #frames = 0; #fpsDesde = 0; #fps = 0;
   #posAnterior = new THREE.Vector3();
@@ -344,11 +344,25 @@ export class VistaGemelo {
     this.#$("g3BtnMini").addEventListener("click", () => { this.#miniActiva = !this.#miniActiva; this.#ubicarLienzo(); this.#pintarModo(); });
     this.#$("g3BtnSeguir").addEventListener("click", () => { this.#seguir = !this.#seguir; this.#pintarModo(); });
     this.#$("g3MiniCerrar").addEventListener("click", (e) => { e.stopPropagation(); this.#miniActiva = false; this.#ubicarLienzo(); this.#pintarModo(); });
+    // Tamaño del mini: 1 chico · 2 normal · 3 grande · 4 muy grande (se recuerda en este navegador)
+    let tam = 2;
+    try { tam = Math.min(4, Math.max(1, Number(localStorage.getItem("gemelo.miniTam")) || 2)); } catch { /* sin almacenamiento */ }
+    const fijarTam = (n) => {
+      tam = Math.min(4, Math.max(1, n));
+      this.#$("g3Mini").dataset.tam = String(tam);
+      this.#$("g3MiniMenos").disabled = tam === 1;
+      this.#$("g3MiniMas").disabled = tam === 4;
+      try { localStorage.setItem("gemelo.miniTam", String(tam)); } catch { /* sin almacenamiento */ }
+      requestAnimationFrame(() => this.#redimensionar());
+    };
+    fijarTam(tam);
+    this.#$("g3MiniMenos").addEventListener("click", (e) => { e.stopPropagation(); fijarTam(tam - 1); });
+    this.#$("g3MiniMas").addEventListener("click", (e) => { e.stopPropagation(); fijarTam(tam + 1); });
     this.#$("g3Mini").addEventListener("click", () => { location.hash = "#gemelo"; });
     document.querySelectorAll("[data-g3-vista]").forEach((b) => b.addEventListener("click", () => this.#vistaCamara(b.dataset.g3Vista)));
     this.#$("g3BtnPose").addEventListener("click", () => {
       Mov.restablecer(this.#estado);
-      this.#rastroN = 0;
+      this.#escenario?.reiniciar();
       if (!this.#simulando) this.#fijarPose("estimada");
       this.#pintarSliders();
       this.#vistaCamara("diag");
@@ -502,13 +516,13 @@ export class VistaGemelo {
 
     this.#escena = new THREE.Scene();
     this.#escena.background = this.#cielo();
-    this.#escena.fog = new THREE.Fog(0x2a2f37, 1.4, 3.6);
+    this.#escena.fog = new THREE.Fog(0xcbb894, 1.6, 4.2);
     // Reflejos suaves de estudio: el metal (cucharón, pasadores) y la pintura se ven con volumen
     const pmrem = new THREE.PMREMGenerator(r);
     this.#escena.environment = pmrem.fromScene(new RoomEnvironment(r), 0.04).texture;
     pmrem.dispose();
-    this.#escena.add(new THREE.HemisphereLight(0xffffff, 0x6d5d4b, 0.45));
-    this.#sol = new THREE.DirectionalLight(0xfff4e0, 2.1);
+    this.#escena.add(new THREE.HemisphereLight(0xcfe2ff, 0x8a6a48, 0.55));
+    this.#sol = new THREE.DirectionalLight(0xfff0d6, 2.4);
     this.#sol.position.set(0.25, 0.42, 0.3);
     this.#sol.castShadow = true;
     Object.assign(this.#sol.shadow.camera, { left: -0.32, right: 0.32, top: 0.32, bottom: -0.32, near: 0.01, far: 2 });
@@ -516,21 +530,9 @@ export class VistaGemelo {
     this.#sol.shadow.bias = -0.0005;
     this.#escena.add(this.#sol, this.#sol.target);
 
-    const piso = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x7a6a55, roughness: 0.95, envMapIntensity: 0.15 }));
-    piso.rotation.x = -Math.PI / 2;
-    piso.receiveShadow = true;
-    this.#escena.add(piso);
-    const rejilla = new THREE.GridHelper(4, 80, 0x9a8668, 0x8a7760);   // celdas de 5 cm
-    rejilla.position.y = 0.0004;
-    this.#escena.add(rejilla);
-
-    this.#rastroPos = new Float32Array(RASTRO_MAX * 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(this.#rastroPos, 3));
-    geo.setDrawRange(0, 0);
-    this.#rastro = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.7 }));
-    this.#rastro.frustumCulled = false;
-    this.#escena.add(this.#rastro);
+    // Escenario de terracería: terreno, montículos, piedras, conos, huellas, humo y tierra
+    this.#escenario = new Escenario(this.#escena);
+    this.#escenario.construir();
 
     this.#camara = new THREE.PerspectiveCamera(38, 16 / 10, 0.005, 10);
     this.#camara.position.set(...VISTAS.diag);
@@ -561,6 +563,7 @@ export class VistaGemelo {
       this.#nodos = enlazarNodos(raiz);
       this.#escena.add(raiz);
     }
+    this.#escenario.prepararModelo(this.#nodos);
     // reflejo del entorno moderado: el color de la pintura no se «lava»
     this.#nodos.raiz.traverse((o) => {
       if (o.isMesh && o.material && "envMapIntensity" in o.material) o.material.envMapIntensity = o.material.metalness > 0.2 ? 0.55 : 0.3;
@@ -584,7 +587,7 @@ export class VistaGemelo {
     c.width = 4; c.height = 256;
     const g = c.getContext("2d");
     const d = g.createLinearGradient(0, 0, 0, 256);
-    d.addColorStop(0, "#151a21"); d.addColorStop(0.55, "#2f3742"); d.addColorStop(1, "#4a4237");
+    d.addColorStop(0, "#5f8fc4"); d.addColorStop(0.5, "#a9c3dc"); d.addColorStop(0.62, "#d8c8a6"); d.addColorStop(1, "#cbb894");
     g.fillStyle = d; g.fillRect(0, 0, 4, 256);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -647,7 +650,13 @@ export class VistaGemelo {
     const dt = (t - this.#ultimoFrame) / 1000;    // twin-motion acota a DT_MAX_S
     this.#ultimoFrame = t;
 
-    const eventos = Mov.paso(this.#estado, dt, Date.now());
+    // Subpasos de ≤ 0.1 s: con pocos FPS (celular lento) el movimiento no se «alenta»;
+    // tras una pausa larga (pestaña oculta) solo se integran 0.3 s, sin saltos.
+    const eventos = [];
+    const ahora = Date.now();
+    for (let resto = Math.min(Math.max(0, dt), 0.3); resto > 1e-6; resto -= 0.1) {
+      eventos.push(...Mov.paso(this.#estado, Math.min(resto, 0.1), ahora));
+    }
     for (const ev of eventos) {
       if (ev.tipo === "LIMITE" && (this.#ultimoLimite.art !== ev.articulacion || t - this.#ultimoLimite.t > 3000)) {
         this.#registrar(`Límite de ${ev.articulacion} alcanzado: movimiento detenido`, "stop");
@@ -665,7 +674,7 @@ export class VistaGemelo {
     this.#posAnterior.copy(pos);
     this.#sol.position.set(pos.x + 0.25, 0.42, pos.z + 0.3);
     this.#sol.target.position.copy(pos);
-    this.#agregarRastro(pos);
+    this.#escenario.actualizar(Math.min(0.1, Math.max(0, dt)), this.#nodos, this.#estado);
     this.#controles.update();
     this.#renderer.render(this.#escena, this.#camara);
 
@@ -688,25 +697,6 @@ export class VistaGemelo {
     }
     if (performance.now() < this.#estado.sonidoHasta) this.#$("g3HudSonido").hidden = false;
     else this.#$("g3HudSonido").hidden = true;
-  }
-
-  #agregarRastro(pos) {
-    if (this.#rastroN > 0) {
-      const i = (this.#rastroN - 1) * 3;
-      const dx = this.#rastroPos[i] - pos.x, dz = this.#rastroPos[i + 2] - pos.z;
-      if (dx * dx + dz * dz < 0.002 * 0.002) return;
-    } else if (pos.x === 0 && pos.z === 0) {
-      this.#rastro.geometry.setDrawRange(0, 0);
-      return;
-    }
-    if (this.#rastroN >= RASTRO_MAX) {
-      this.#rastroPos.copyWithin(0, 3);
-      this.#rastroN = RASTRO_MAX - 1;
-    }
-    this.#rastroPos.set([pos.x, 0.001, pos.z], this.#rastroN * 3);
-    this.#rastroN++;
-    this.#rastro.geometry.attributes.position.needsUpdate = true;
-    this.#rastro.geometry.setDrawRange(0, this.#rastroN);
   }
 
   #pintarOdometria() {

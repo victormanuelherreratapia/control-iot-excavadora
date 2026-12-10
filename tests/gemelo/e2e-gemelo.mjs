@@ -1,3 +1,4 @@
+
 // Uso: npm i -D playwright && npx playwright install chromium && node tests/gemelo/e2e-gemelo.mjs
 import pw from "playwright"; const { chromium } = pw;
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
@@ -59,6 +60,11 @@ await espera(1500);
 ok("Modelo GLB cargado con nodos verificados", (await txt("g3IndModelo")).includes("GLB"), await txt("g3IndModelo"));
 ok("Mini gemelo visible en CONTROL (escritorio)", await page.isVisible("#g3Mini"));
 ok("Chip global DEMO visible", (await txt("g3ChipModo")).includes("DEMO"));
+await page.click("#g3MiniMas"); await page.click("#g3MiniMas"); await espera(800);
+const anchoMini = await page.$eval("#g3Mini", (e) => e.getBoundingClientRect().width);
+ok("Mini gemelo cambia de tamaño (− / +)", anchoMini > 500, `${Math.round(anchoMini)} px`);
+await page.screenshot({ path: `${OUT}/01c_mini_grande.png` });
+await page.click("#g3MiniMenos"); await page.click("#g3MiniMenos"); await espera(400);
 await page.screenshot({ path: `${OUT}/01_control_mini.png` });
 
 // Joystick de CONTROL (teclado) en DEMO: simula, sin POST
@@ -75,6 +81,13 @@ ok("Sin POST en DEMO", posts.length === 0);
 await mantener("GIRAR_IZQUIERDA", 1000); await mantener("SUBIR_BRAZO", 900); await mantener("ABRIR_PALA", 1200);
 await page.click('[data-g3-cmd="LED"]'); await espera(1300);
 ok("Odometría y articulaciones cambian", (await txt("g3IndArticulaciones")).includes("plataforma"), await txt("g3IndOdometria") + " | " + await txt("g3IndArticulaciones"));
+// Excavar: bajar (el antebrazo se estira y el cucharón se abre), subir (se cierra con tierra)
+const artAntes = await txt("g3IndArticulaciones");
+await mantener("BAJAR_BRAZO", 2600); await espera(300);
+await mantener("SUBIR_BRAZO", 1600); await espera(1100);
+const artDespues = await txt("g3IndArticulaciones");
+ok("El brazo mueve también antebrazo y cucharón", artAntes !== artDespues && !/antebrazo -86° · cucharón 0°/.test(artDespues), artDespues);
+await page.locator("#g3Escena").screenshot({ path: `${OUT}/02c_excavando.png` });
 await page.screenshot({ path: `${OUT}/02_gemelo_demo.png` }); await page.locator("#g3Escena").screenshot({ path: `${OUT}/02b_escena.png` });
 // límite del brazo
 await mantener("SUBIR_BRAZO", 3500);
@@ -86,9 +99,10 @@ await espera(1200);
 ok("Sliders de articulaciones", (await txt("g3IndArticulaciones")).includes("cucharón -100°"), await txt("g3IndArticulaciones"));
 await page.locator(".g3-articulaciones").scrollIntoViewIfNeeded(); await espera(300); await page.screenshot({ path: `${OUT}/03_sliders.png` });
 // STOP durante movimiento
-const bx = await page.locator('[data-g3-cmd="AVANZAR"]').boundingBox(); await page.mouse.move(bx.x + 10, bx.y + 10); await page.mouse.down(); await espera(500);
+await page.locator('[data-g3-cmd="AVANZAR"]').scrollIntoViewIfNeeded(); const bx = await page.locator('[data-g3-cmd="AVANZAR"]').boundingBox(); await page.mouse.move(bx.x + 10, bx.y + 10); await page.mouse.down(); await espera(500);
 await page.keyboard.press("Escape"); await espera(150); const xs = await estadoX(); await espera(1100); await page.mouse.up();
-ok("STOP (Esc) detiene en DEMO", Math.abs((await estadoX()) - xs) < 0.01 && (await txt("g3IndStop")).includes("STOP"), await txt("g3IndStop"));
+const regStop = await page.$$eval("#g3Registro li", (l) => l.slice(0, 6).map((x) => x.textContent).join(" | "));
+ok("STOP (Esc) detiene en DEMO", Math.abs((await estadoX()) - xs) < 0.01 && regStop.includes("STOP · tecla Esc"), regStop.slice(0, 120));
 // DEMO de RDS bloqueada en simulador
 await page.click("#tabControl"); await espera(300);
 const xd0 = await estadoX();

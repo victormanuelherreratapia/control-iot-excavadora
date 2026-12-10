@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Exportar GLB del gemelo · Excavadora 970 TOP</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:15px system-ui,sans-serif;background:#15171b;color:#edeff2;max-width:720px;margin:2rem auto;padding:0 1rem}
+button{font:inherit;padding:.6rem 1rem;border-radius:10px;border:0;background:#ffc107;font-weight:700;cursor:pointer}
+pre{background:#1f2228;padding:1rem;border-radius:10px;white-space:pre-wrap}</style>
+<script type="importmap">{"imports":{"three":"../assets/vendor/three/three.module.min.js","three/addons/":"../assets/vendor/three/"}}</script>
+</head><body>
+<h1>Exportar GLB del gemelo</h1>
+<p>Construye el modelo con <code>twin-model.js</code> (medidas de <code>twin-config.js</code>), lo exporta como GLB binario
+y lo vuelve a cargar para verificar los nodos con nombre estable. Guarda el archivo en <code>assets/models/excavadora-970.glb</code>.</p>
+<button id="btn">Generar y descargar GLB</button>
+<pre id="out">Listo.</pre>
+<script type="module">
+import { construirExcavadora, enlazarNodos, NODOS_REQUERIDOS } from "../assets/js/gemelo/twin-model.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const out = document.getElementById("out");
+document.getElementById("btn").addEventListener("click", async () => {
+  const { raiz } = construirExcavadora();
+  raiz.traverse((o) => { o.userData = {}; });            // solo geometría, materiales y nombres
+  const buf = await new GLTFExporter().parseAsync(raiz, { binary: true });
+  const gltf = await new GLTFLoader().parseAsync(buf.slice(0), "");
+  const n = enlazarNodos(gltf.scene.getObjectByName("excavadora") ?? gltf.scene);
+  let mallas = 0, tri = 0;
+  gltf.scene.traverse((o) => { if (o.isMesh) { mallas++; tri += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; } });
+  out.textContent = `Tamaño: ${(buf.byteLength / 1048576).toFixed(2)} MB (meta < 10 MB)\nMallas: ${mallas} · triángulos: ${Math.round(tri)}\n` +
+    `Nodos requeridos: ${n ? "todos presentes" : "FALTAN"}\n${NODOS_REQUERIDOS.join(", ")}\n` +
+    `Zapatas por oruga: ${n?.track_left.userData.zapatas.length} · LED: ${n?.cab.userData.led ? "sí" : "no"} · luz: ${n?.cab.userData.luz ? "sí" : "no"}`;
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([buf], { type: "model/gltf-binary" })), download: "excavadora-970.glb" });
+  a.click();
+});
+</script>
+</body></html>

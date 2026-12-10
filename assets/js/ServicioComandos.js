@@ -1,5 +1,6 @@
 // =====================================================================
-// Clase ServicioComandos: servicio ÚNICO de envío (joystick, botones y gestos)
+// Clase ServicioComandos: servicio ÚNICO de envío (joystick, botones, gestos,
+// sensores, voz y gemelo). En DEMO del gemelo, la orden se simula (5.4).
 // - Valida contra el catálogo real de la API
 // - Una solicitud a la vez; en ráfagas solo se envía la más reciente
 // - DETENER tiene prioridad: salta la cola y cancela la DEMO si existe
@@ -17,6 +18,9 @@ export class ServicioComandos {
   #enVuelo = false;
   #pendiente = null;
   #espera = null;
+  #simulador = null;      // 5.4: modo DEMO del gemelo (simulación local, sin API)
+  #observador = null;
+  #catalogoCargado = false;
 
   #demoActiva = () => false;
   #cancelarDemo = async () => {};
@@ -40,11 +44,37 @@ export class ServicioComandos {
         this.#catalogo.set(c.nombre, c);
       }
     }
+    this.#catalogoCargado = true;
   }
 
   existe(nombre) { return this.#catalogo.has(nombre); }
 
+  /**
+   * 5.4 · Gemelo digital. Con simulador (modo DEMO del gemelo) TODA orden de
+   * cualquier modalidad se simula localmente: no se llama a la API ni se mueve
+   * la unidad física. null = modo REAL (flujo normal por las 21 APIs).
+   */
+  establecerSimulador(fn) {
+    this.#simulador = typeof fn === "function" ? fn : null;
+    this.#pendiente = null;
+    this.#secuencia++;                 // invalida respuestas tardías del modo anterior
+    this.#cancelarEspera();
+  }
+
+  get simulando() { return this.#simulador !== null; }
+
+  /** Observador de solicitudes (el gemelo muestra la modalidad y mide la latencia). */
+  establecerObservador(fn) { this.#observador = typeof fn === "function" ? fn : null; }
+
   async solicitar(nombre, fuente = "botón") {
+    this.#observador?.(nombre, fuente);
+    if (this.#simulador) {
+      if (this.#catalogoCargado && !this.#catalogo.has(nombre)) {
+        this.#ui.aviso(`El comando ${nombre} no está en el catálogo del vehículo.`, "error");
+        return false;
+      }
+      return this.#simulador(nombre, fuente);
+    }
     if (!this.#catalogo.has(nombre)) {
       this.#ui.aviso(`El comando ${nombre} no está en el catálogo del vehículo.`, "error");
       return false;

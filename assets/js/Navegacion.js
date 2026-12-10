@@ -1,5 +1,5 @@
 // =====================================================================
-// Clase Navegacion: pestañas CONTROL / GESTOS / SENSORES / VOZ / MONITOREO / ADMINISTRACIÓN dentro
+// Clase Navegacion: pestañas CONTROL / GESTOS / SENSORES / VOZ / GEMELO / MONITOREO / ADMINISTRACIÓN dentro
 // de la misma página. No recarga el documento ni crea otra conexión WSS:
 // solo cambia la vista visible. La vista queda en la dirección (#monitoreo)
 // para poder recargar sin perderla.
@@ -7,7 +7,7 @@
 // real está en FastAPI (ocultar un botón no protege una API).
 // =====================================================================
 
-const PANELES = { gestos: "vistaGestos", sensores: "vistaSensores", voz: "vistaVoz", monitoreo: "vistaMonitoreo", administracion: "vistaAdmin" };
+const PANELES = { gestos: "vistaGestos", sensores: "vistaSensores", voz: "vistaVoz", gemelo: "vistaGemelo", monitoreo: "vistaMonitoreo", administracion: "vistaAdmin" };
 
 export class Navegacion {
   #botones;
@@ -42,6 +42,7 @@ export class Navegacion {
     document.body.classList.toggle("vista-gestos", vista === "gestos");
     document.body.classList.toggle("vista-sensores", vista === "sensores");
     document.body.classList.toggle("vista-voz", vista === "voz");
+    document.body.classList.toggle("vista-gemelo", vista === "gemelo");
     document.body.classList.toggle("vista-monitoreo", vista === "monitoreo");
     document.body.classList.toggle("vista-administracion", vista === "administracion");
     for (const [nombre, id] of Object.entries(PANELES)) {
@@ -60,7 +61,7 @@ export class Navegacion {
 
   #desdeHash() {
     const h = location.hash.replace("#", "");
-    return ["control", "gestos", "sensores", "voz", "monitoreo", "administracion"].includes(h) ? h : "control";
+    return ["control", "gestos", "sensores", "voz", "gemelo", "monitoreo", "administracion"].includes(h) ? h : "control";
   }
 
   // Flechas izquierda/derecha entre pestañas (patrón accesible de tablist)

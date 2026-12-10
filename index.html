@@ -26,6 +26,9 @@
   <link href="assets/css/gestos.css" rel="stylesheet">
   <link href="assets/css/sensores.css" rel="stylesheet">
   <link href="assets/css/voz.css" rel="stylesheet">
+  <link href="assets/css/gemelo.css" rel="stylesheet">
+  <!-- Three.js 0.160 (MIT) servido desde el propio repositorio: sin CDN para el gemelo -->
+  <link rel="modulepreload" href="assets/vendor/three/three.module.min.js">
 </head>
 <body>
   <a class="visually-hidden-focusable skip-link" href="#zonaControl">Saltar al control</a>
@@ -39,6 +42,7 @@
         <p class="app-subtitle mb-0">
           <span id="vehiculoNombre">Cargando vehículo…</span>
           <span class="text-secondary">· ID <span id="vehiculoId">1</span></span>
+          <span class="g3-chip-modo" id="g3ChipModo" data-modo="demo" hidden><i class="bi bi-box" aria-hidden="true"></i> <span>DEMO · simulador</span></span>
         </p>
       </div>
       <!-- Navegación entre vistas (misma página, misma conexión WSS) -->
@@ -58,6 +62,10 @@
         <button type="button" class="vista-tab" role="tab" id="tabVoz" data-vista="voz"
                 aria-selected="false" aria-controls="vistaVoz" tabindex="-1" hidden>
           <i class="bi bi-mic" aria-hidden="true"></i><span>Voz</span>
+        </button>
+        <button type="button" class="vista-tab" role="tab" id="tabGemelo" data-vista="gemelo"
+                aria-selected="false" aria-controls="vistaGemelo" tabindex="-1" hidden>
+          <i class="bi bi-box" aria-hidden="true"></i><span>Gemelo 3D</span>
         </button>
         <button type="button" class="vista-tab" role="tab" id="tabMonitoreo" data-vista="monitoreo"
                 aria-selected="false" aria-controls="vistaMonitoreo" tabindex="-1">
@@ -514,6 +522,114 @@
       </div>
     </section>
 
+    <!-- ===================== VISTA GEMELO DIGITAL (práctica 5.4) ===================== -->
+    <section class="gemelo" id="vistaGemelo" role="tabpanel" aria-labelledby="tabGemelo" hidden>
+      <!-- Escena 3D -->
+      <article class="panel g3-panel-escena" aria-labelledby="g3Titulo">
+        <div class="g3-encabezado">
+          <h2 id="g3Titulo" class="panel-title mb-0"><i class="bi bi-box" aria-hidden="true"></i> Gemelo digital · 970 TOP</h2>
+          <div class="g3-modo" role="group" aria-label="Modo del gemelo">
+            <button type="button" class="g3-btn-modo demo activo" id="g3BtnDemo" aria-pressed="true"><i class="bi bi-pc-display" aria-hidden="true"></i> DEMO (simulador)</button>
+            <button type="button" class="g3-btn-modo real" id="g3BtnReal" aria-pressed="false" disabled><i class="bi bi-broadcast" aria-hidden="true"></i> REAL</button>
+          </div>
+        </div>
+        <div class="g3-escena" id="g3Escena">
+          <div class="g3-hud" aria-hidden="true">
+            <span class="g3-hud-modo" id="g3HudModo" data-modo="demo">DEMO · SIMULADOR</span>
+            <span class="g3-hud-pose" id="g3HudPose" data-pose="simulada">POSE SIMULADA</span>
+            <span class="g3-hud-sonido" id="g3HudSonido" hidden><i class="bi bi-megaphone-fill"></i> SONIDO</span>
+            <span class="g3-hud-fps" id="g3HudFps">— FPS</span>
+          </div>
+          <div class="g3-herramientas">
+            <button type="button" class="g3-btn-h" id="g3BtnReset" title="Restablecer vista" aria-label="Restablecer vista"><i class="bi bi-bullseye" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" data-g3-vista="lateral" title="Vista lateral" aria-label="Vista lateral"><i class="bi bi-arrows" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" data-g3-vista="frente" title="Vista frontal" aria-label="Vista frontal"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" data-g3-vista="arriba" title="Vista superior" aria-label="Vista superior"><i class="bi bi-grid-3x3" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" id="g3BtnSeguir" aria-pressed="true" title="Cámara sigue a la excavadora" aria-label="Seguir a la excavadora"><i class="bi bi-crosshair" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" id="g3BtnMini" aria-pressed="false" title="Mini gemelo en las otras pestañas" aria-label="Mini gemelo flotante"><i class="bi bi-pip" aria-hidden="true"></i></button>
+            <button type="button" class="g3-btn-h" id="g3BtnPantalla" title="Pantalla completa" aria-label="Pantalla completa"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
+          </div>
+          <div class="g3-carga" id="g3Carga" hidden role="status" aria-live="polite">
+            <span class="spinner-border" aria-hidden="true"></span>
+            <span id="g3CargaTexto">Cargando modelo 3D…</span>
+          </div>
+          <div class="g3-error" id="g3Error" hidden role="alert">
+            <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+            <span id="g3ErrorTexto">No se pudo iniciar WebGL.</span>
+          </div>
+        </div>
+        <p class="g3-ayuda">Arrastra para orbitar · rueda o pellizco para acercar · dos dedos para desplazar. Medidas estimadas a partir de las fotos (ver <code>docs/medidas-gemelo.md</code>).</p>
+      </article>
+
+      <!-- Indicadores -->
+      <article class="panel g3-indicadores" aria-labelledby="g3TituloInd">
+        <h2 id="g3TituloInd" class="panel-title"><i class="bi bi-speedometer2" aria-hidden="true"></i> Sincronización</h2>
+        <dl class="g3-lista">
+          <div><dt>Modalidad activa</dt><dd id="g3IndModalidad">—</dd></div>
+          <div><dt>Modo</dt><dd id="g3IndModo" data-modo="demo">DEMO (simulador)</dd></div>
+          <div><dt>Último comando</dt><dd id="g3IndComando">—</dd></div>
+          <div><dt>Pose</dt><dd id="g3IndPose" data-pose="simulada">Simulada (DEMO)</dd></div>
+          <div><dt>Latencia</dt><dd id="g3IndLatencia">—</dd></div>
+          <div><dt>WSS → render</dt><dd id="g3IndWssRender">—</dd></div>
+          <div><dt>Servidor → navegador</dt><dd id="g3IndRed" title="Depende de que ambos relojes estén sincronizados">—</dd></div>
+          <div><dt>STOP</dt><dd id="g3IndStop" data-stop="0">Detenido</dd></div>
+          <div><dt>API AWS</dt><dd id="g3IndApi">—</dd></div>
+          <div><dt>WSS</dt><dd id="g3IndWs">—</dd></div>
+          <div><dt>RDS</dt><dd id="g3IndRds">—</dd></div>
+          <div><dt>Modelo</dt><dd id="g3IndModelo">Sin cargar</dd></div>
+          <div class="g3-ancho"><dt>Odometría estimada</dt><dd id="g3IndOdometria">—</dd></div>
+          <div class="g3-ancho"><dt>Articulaciones</dt><dd id="g3IndArticulaciones">—</dd></div>
+        </dl>
+      </article>
+
+      <!-- Control del gemelo -->
+      <article class="panel g3-control" aria-labelledby="g3TituloCtl">
+        <h2 id="g3TituloCtl" class="panel-title"><i class="bi bi-controller" aria-hidden="true"></i> Control (mismo servicio que CONTROL)</h2>
+        <div class="g3-pad">
+          <button type="button" class="g3-p" data-g3-cmd="ABRIR_PALA" title="Giro plataforma izquierda"><i class="bi bi-arrow-counterclockwise"></i><span>Plataf. izq.</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="AVANZAR"><i class="bi bi-caret-up-fill"></i><span>Avanzar</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="CERRAR_PALA" title="Giro plataforma derecha"><i class="bi bi-arrow-clockwise"></i><span>Plataf. der.</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="GIRAR_IZQUIERDA"><i class="bi bi-caret-left-fill"></i><span>Girar izq.</span></button>
+          <button type="button" class="g3-p g3-stop" id="g3BtnStop" aria-label="STOP: detener todo"><i class="bi bi-sign-stop-fill"></i><span>STOP</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="GIRAR_DERECHA"><i class="bi bi-caret-right-fill"></i><span>Girar der.</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="SUBIR_BRAZO"><i class="bi bi-arrow-up-right-circle"></i><span>Subir brazo</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="RETROCEDER"><i class="bi bi-caret-down-fill"></i><span>Retroceder</span></button>
+          <button type="button" class="g3-p" data-g3-cmd="BAJAR_BRAZO"><i class="bi bi-arrow-down-right-circle"></i><span>Bajar brazo</span></button>
+          <button type="button" class="g3-p g3-pulso" data-g3-cmd="SONIDO" data-g3-pulso><i class="bi bi-megaphone"></i><span>Sonido</span></button>
+          <span></span>
+          <button type="button" class="g3-p g3-pulso" data-g3-cmd="LED" data-g3-pulso><i class="bi bi-lightbulb"></i><span>LED</span></button>
+        </div>
+        <p class="g3-nota">Mantén presionado para mover; al soltar se envía DETENER. Joystick, gestos, sensores y voz usan este mismo flujo.</p>
+      </article>
+
+      <!-- Autorización REAL -->
+      <article class="panel g3-real" aria-labelledby="g3TituloReal">
+        <h2 id="g3TituloReal" class="panel-title"><i class="bi bi-shield-check" aria-hidden="true"></i> Autorizar modo REAL</h2>
+        <label class="g3-chk"><input type="checkbox" class="form-check-input" id="g3ChkZona"> <span>La zona alrededor de la excavadora está despejada.</span></label>
+        <label class="g3-chk"><input type="checkbox" class="form-check-input" id="g3ChkParo"> <span>Tengo a la mano la parada local (apagar / desconectar la unidad).</span></label>
+        <label class="g3-chk"><input type="checkbox" class="form-check-input" id="g3ChkWatchdog"> <span>El firmware detiene la unidad si deja de recibir órdenes (watchdog de 800 ms).</span></label>
+        <p class="g3-nota text-warning" id="g3Faltas" aria-live="polite"></p>
+        <p class="g3-nota">En REAL el gemelo <b>solo</b> se mueve con eventos WSS válidos. Si se pierde el WSS vuelve solo a DEMO y hay que autorizar de nuevo.</p>
+      </article>
+
+      <!-- Prueba de articulaciones -->
+      <article class="panel g3-articulaciones" aria-labelledby="g3TituloArt">
+        <h2 id="g3TituloArt" class="panel-title"><i class="bi bi-sliders" aria-hidden="true"></i> Prueba de articulaciones</h2>
+        <div class="g3-sl"><label for="g3Sl_torreta">Plataforma (turret_pivot)</label><input type="range" class="form-range" id="g3Sl_torreta"><output id="g3Out_torreta">0°</output></div>
+        <div class="g3-sl"><label for="g3Sl_brazo">Brazo (boom_pivot)</label><input type="range" class="form-range" id="g3Sl_brazo"><output id="g3Out_brazo">0°</output></div>
+        <div class="g3-sl"><label for="g3Sl_antebrazo">Antebrazo (stick_pivot)</label><input type="range" class="form-range" id="g3Sl_antebrazo"><output id="g3Out_antebrazo">0°</output></div>
+        <div class="g3-sl"><label for="g3Sl_cucharon">Cucharón (bucket_pivot)</label><input type="range" class="form-range" id="g3Sl_cucharon"><output id="g3Out_cucharon">0°</output></div>
+        <p class="g3-nota" id="g3SlNota"></p>
+        <button type="button" class="btn btn-outline-light btn-sm" id="g3BtnPose"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Reiniciar pose (solo visual)</button>
+      </article>
+
+      <!-- Registro -->
+      <article class="panel g3-registro-panel" aria-labelledby="g3TituloReg">
+        <h2 id="g3TituloReg" class="panel-title"><i class="bi bi-list-check" aria-hidden="true"></i> Eventos del gemelo</h2>
+        <ul class="g3-registro" id="g3Registro" aria-live="polite"></ul>
+      </article>
+    </section>
+
     <!-- ===================== VISTA MONITOREO ===================== -->
     <section class="monitoreo" id="vistaMonitoreo" role="tabpanel" aria-labelledby="tabMonitoreo" hidden>
 
@@ -581,6 +697,11 @@
     </p>
   </main>
 
+  <!-- Mini gemelo flotante (mismo lienzo 3D, se muestra fuera de la pestaña GEMELO) -->
+  <div class="g3-mini" id="g3Mini" hidden role="button" tabindex="0" aria-label="Abrir el gemelo 3D">
+    <button type="button" class="g3-mini-cerrar" id="g3MiniCerrar" aria-label="Ocultar mini gemelo"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+  </div>
+
   <!-- Avisos emergentes -->
   <div class="toast-zona" id="toastZona" aria-live="assertive"></div>
 
@@ -592,6 +713,10 @@
     </div>
   </footer>
 
+  <!-- Mapa de importación de Three.js (debe ir ANTES del primer módulo) -->
+  <script type="importmap">
+    { "imports": { "three": "./assets/vendor/three/three.module.min.js", "three/addons/": "./assets/vendor/three/" } }
+  </script>
   <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

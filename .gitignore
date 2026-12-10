@@ -5,3 +5,5 @@ Thumbs.db
 .env
 .venv/
 __pycache__/
+tests/gemelo/capturas/
+node_modules/

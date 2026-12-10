@@ -1,0 +1,117 @@
+/* =====================================================================
+   Vista GEMELO DIGITAL (práctica 5.4) · escena 3D, indicadores y modos
+   ===================================================================== */
+body.vista-gemelo .zona-control,
+body.vista-gemelo .status-note,
+body.vista-gemelo .aviso-girar { display: none !important; }
+.gemelo[hidden] { display: none !important; }
+.gemelo { display: grid; gap: .65rem; margin-top: .65rem; grid-template-columns: minmax(0, 1fr); }
+.gemelo .panel { margin: 0; min-width: 0; padding: .75rem .85rem; }
+@media (min-width: 992px) {
+  .gemelo { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: start; }
+  .g3-panel-escena { grid-row: span 2; }
+}
+@media (orientation: landscape) and (min-width: 576px),
+       (orientation: portrait) and (max-width: 600px) {
+  body.vista-gemelo main { overflow-y: auto !important; scrollbar-width: none; }
+}
+
+/* Chip global del modo (visible en todas las pestañas) */
+.g3-chip-modo { display: inline-flex; align-items: center; gap: .25rem; margin-left: .35rem; padding: 0 .5rem;
+  border-radius: 999px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; letter-spacing: .4px;
+  font-size: .78rem; border: 1px solid #4fc3f7; color: #4fc3f7; white-space: nowrap; }
+.g3-chip-modo[hidden] { display: none; }
+.g3-chip-modo[data-modo="real"] { border-color: var(--amarillo); background: var(--amarillo); color: #111; }
+
+/* Encabezado y selector de modo */
+.g3-encabezado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .55rem; }
+.g3-modo { display: inline-grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.g3-btn-modo { background: transparent; color: var(--texto-sec); border: 0; padding: .4rem .75rem; font-weight: 700;
+  font-family: "Barlow Condensed", sans-serif; letter-spacing: .5px; font-size: .98rem; }
+.g3-btn-modo:disabled { opacity: .45; cursor: not-allowed; }
+.g3-btn-modo.demo.activo { background: #4fc3f7; color: #082231; }
+.g3-btn-modo.real.activo { background: var(--amarillo); color: #111; }
+
+/* Escena */
+.g3-escena { position: relative; width: 100%; aspect-ratio: 16 / 10; min-height: 260px; border-radius: 14px;
+  overflow: hidden; background: #1d2127; border: 1px solid var(--borde); touch-action: none; }
+.g3-escena:fullscreen { border-radius: 0; aspect-ratio: auto; }
+.g3-escena.g3-maximizada { position: fixed; inset: 0; z-index: 1080; border-radius: 0; aspect-ratio: auto; }
+.g3-lienzo { display: block; width: 100% !important; height: 100% !important; outline: none; }
+.g3-hud { position: absolute; top: .5rem; left: .5rem; right: 3rem; display: flex; flex-wrap: wrap; gap: .35rem; pointer-events: none; }
+.g3-hud > span { font-family: "Barlow Condensed", sans-serif; font-weight: 700; letter-spacing: .5px; font-size: .8rem;
+  padding: .1rem .5rem; border-radius: 6px; background: rgba(10, 12, 15, .72); color: var(--texto); }
+.g3-hud-modo[data-modo="demo"] { color: #4fc3f7 !important; }
+.g3-hud-modo[data-modo="real"] { background: var(--amarillo) !important; color: #111 !important; }
+.g3-hud-pose[data-pose="estimada"] { color: var(--amarillo) !important; }
+.g3-hud-pose[data-pose="desconocida"] { background: var(--rojo) !important; color: #fff !important; }
+.g3-hud-fps { margin-left: auto; }
+.g3-hud-fps[data-bajo="1"] { color: var(--rojo) !important; }
+.g3-hud-sonido { color: var(--amarillo) !important; }
+.g3-herramientas { position: absolute; top: .5rem; right: .5rem; display: flex; flex-direction: column; gap: .3rem; }
+.g3-btn-h { width: 2.1rem; height: 2.1rem; border-radius: 9px; border: 1px solid rgba(255,255,255,.15);
+  background: rgba(10, 12, 15, .72); color: var(--texto); display: grid; place-items: center; font-size: 1rem; }
+.g3-btn-h:hover { background: rgba(40, 44, 52, .9); }
+.g3-btn-h[aria-pressed="true"] { color: var(--amarillo); border-color: var(--amarillo); }
+.g3-carga, .g3-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: .6rem; background: rgba(21, 23, 27, .86); color: var(--texto); text-align: center; padding: 1rem; }
+.g3-carga[hidden], .g3-error[hidden] { display: none; }
+.g3-error { color: var(--rojo); font-weight: 600; }
+.g3-error i { font-size: 2rem; }
+.g3-ayuda { font-size: .76rem; color: var(--texto-sec); margin: .45rem 0 0; }
+
+/* Indicadores */
+.g3-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .6rem; margin: 0; }
+.g3-lista > div { background: var(--panel-2); border-radius: 8px; padding: .3rem .5rem; min-width: 0; }
+.g3-lista .g3-ancho { grid-column: 1 / -1; }
+.g3-lista dt { font-size: .62rem; text-transform: uppercase; letter-spacing: .5px; color: var(--texto-sec); font-weight: 600; }
+.g3-lista dd { margin: 0; font-weight: 600; font-size: .86rem; overflow-wrap: anywhere; }
+#g3IndModo[data-modo="demo"] { color: #4fc3f7; }
+#g3IndModo[data-modo="real"] { color: var(--amarillo); }
+#g3IndPose[data-pose="estimada"] { color: var(--amarillo); }
+#g3IndPose[data-pose="desconocida"] { color: var(--rojo); }
+#g3IndStop[data-stop="1"] { color: var(--rojo); }
+.g3-lista dd[data-estado="en-linea"], .g3-lista dd[data-estado="disponible"] { color: var(--verde); }
+.g3-lista dd[data-estado="no-disponible"], .g3-lista dd[data-estado="desconectado"] { color: var(--rojo); }
+.g3-lista dd[data-estado="conectando"], .g3-lista dd[data-estado="comprobando"], .g3-lista dd[data-estado="sin-verificar"] { color: var(--ambar); }
+
+/* Pad de control */
+.g3-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.g3-p { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: 3.4rem;
+  border-radius: 12px; border: 2px solid var(--borde); background: var(--panel-2); color: var(--texto);
+  font-weight: 600; font-size: .78rem; user-select: none; -webkit-user-select: none; touch-action: none; }
+.g3-p i { font-size: 1.25rem; }
+.g3-p.presionado { background: var(--amarillo); color: #111; border-color: var(--amarillo); }
+.g3-p.g3-pulso:active { background: #4fc3f7; color: #082231; }
+.g3-stop { background: var(--rojo); border-color: #ff8a8e; color: #fff; font-family: "Barlow Condensed", sans-serif; font-size: 1rem; letter-spacing: 1px; }
+.g3-stop:active { filter: brightness(1.2); }
+.g3-nota { font-size: .8rem; color: var(--texto-sec); margin: .45rem 0 0; }
+.g3-nota b { color: var(--texto); }
+
+/* Autorización REAL */
+.g3-chk { display: flex; gap: .5rem; align-items: flex-start; font-size: .86rem; padding: .3rem 0; }
+.g3-chk input { flex: none; margin-top: .15rem; }
+body.gemelo-real .g3-real { border-color: var(--amarillo); }
+
+/* Sliders */
+.g3-sl { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; align-items: center; gap: 0 .5rem; margin-bottom: .3rem; }
+.g3-sl label { grid-column: 1 / -1; font-size: .74rem; color: var(--texto-sec); }
+.g3-sl output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Registro */
+.g3-registro { list-style: none; margin: 0; padding: 0; max-height: 15rem; overflow-y: auto; font-size: .78rem; }
+.g3-registro li { padding: .22rem .4rem; border-left: 3px solid var(--borde); margin-bottom: .2rem; background: var(--panel-2); border-radius: 0 6px 6px 0; }
+.g3-registro li[data-tipo="ok"] { border-left-color: var(--verde); }
+.g3-registro li[data-tipo="rechazado"] { border-left-color: var(--ambar); color: var(--texto-sec); }
+.g3-registro li[data-tipo="stop"] { border-left-color: var(--rojo); }
+.g3-registro li[data-tipo="real"] { border-left-color: var(--amarillo); }
+
+/* Mini gemelo flotante */
+.g3-mini { position: fixed; right: .75rem; bottom: .75rem; width: 260px; height: 170px; z-index: 1050; border-radius: 12px;
+  overflow: hidden; border: 2px solid var(--borde); background: #1d2127; box-shadow: 0 10px 30px rgba(0,0,0,.45); cursor: pointer; }
+.g3-mini[hidden] { display: none; }
+.g3-mini-cerrar { position: absolute; top: .25rem; right: .25rem; z-index: 1; width: 1.7rem; height: 1.7rem; border-radius: 7px;
+  border: 0; background: rgba(10, 12, 15, .75); color: var(--texto); display: grid; place-items: center; font-size: .8rem; }
+body.gemelo-real .g3-mini { border-color: var(--amarillo); }
+@media (max-width: 600px) { .g3-mini { width: 170px; height: 115px; right: .5rem; bottom: .5rem; } }
+body.sin-unidad .g3-mini { display: none !important; }

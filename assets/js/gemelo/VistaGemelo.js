@@ -1,0 +1,589 @@
+// =====================================================================
+// Clase VistaGemelo (práctica 5.4): gemelo digital 3D de la excavadora.
+//
+//   twin-model.js  → modelo articulado (GLB con nombres estables; respaldo procedural)
+//   twin-motion.js → cinemática pura (orugas diferenciales, límites, plazo)
+//   twin-sync.js   → filtro de eventos WSS (duplicados, obsoletos, desconocidos)
+//
+// Modos:
+//   • DEMO (simulador) — POR DEFECTO. Joystick, botones, gestos, sensores y voz
+//     pasan por el MISMO ServicioComandos, pero la orden se simula aquí: no se
+//     llama a la API ni se mueve la unidad física.
+//   • REAL — requiere autorización explícita, API y WSS. Las órdenes van por
+//     las 21 APIs y el gemelo se anima SOLO con eventos WSS válidos.
+//     Sin sensores en la unidad, la pose mostrada es ESTIMADA.
+// =====================================================================
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { construirExcavadora, enlazarNodos, aplicarPose } from "./twin-model.js";
+import * as Mov from "./twin-motion.js";
+import { FiltroEventos, horaEvento } from "./twin-sync.js";
+import { ARTICULACIONES, MAPA_COMANDOS, MEDIDAS, PLAZO_MS } from "./twin-config.js";
+
+const URL_MODELO = new URL("../../models/excavadora-970.glb", import.meta.url).href;
+const ETIQUETAS = {
+  AVANZAR: "Avanzar", RETROCEDER: "Retroceder", GIRAR_IZQUIERDA: "Girar izq.", GIRAR_DERECHA: "Girar der.",
+  SUBIR_BRAZO: "Subir brazo", BAJAR_BRAZO: "Bajar brazo", ABRIR_PALA: "Giro plataforma izq.",
+  CERRAR_PALA: "Giro plataforma der.", SONIDO: "Sonido", LED: "LED", DETENER: "DETENER",
+};
+const OBJETIVO = new THREE.Vector3(0.04, 0.045, 0);           // centro visual del modelo
+const VISTAS = {
+  diag:    [0.25, 0.16, 0.28],
+  lateral: [0.04, 0.07, 0.46],
+  frente:  [0.46, 0.09, 0.02],
+  arriba:  [0.0401, 0.55, 0.0001],
+};
+const RASTRO_MAX = 800;
+
+export class VistaGemelo {
+  // dependencias
+  #ui; #idVehiculo; #solicitar; #presionar; #soltar; #detenerTodo; #requisitosReal; #alCambiarModo;
+  // estado
+  #simulando = true;
+  #estado = Mov.estadoInicial();
+  #filtro = new FiltroEventos();
+  #poseTexto = "simulada";
+  #vista = "control";
+  #miniActiva = window.matchMedia("(min-width: 992px)").matches;
+  #ultimaSolicitud = null;     // {nombre, fuente, t}
+  #pendienteRender = null;     // {t0, tipo} para medir latencia hasta el render
+  #stopHasta = 0;
+  #ultimoLimite = { art: null, t: 0 };
+  // Three.js
+  #renderer = null; #escena; #camara; #controles; #nodos = null; #sol;
+  #rastro; #rastroPos; #rastroN = 0;
+  #cargando = false;
+  #ultimoFrame = 0; #frames = 0; #fpsDesde = 0; #fps = 0;
+  #posAnterior = new THREE.Vector3();
+  #seguir = true;
+  #$ = (id) => document.getElementById(id);
+
+  constructor({ ui, idVehiculo, solicitar, presionar, soltar, detenerTodo, requisitosReal, alCambiarModo }) {
+    this.#ui = ui;
+    this.#idVehiculo = idVehiculo;
+    this.#solicitar = solicitar;
+    this.#presionar = presionar;
+    this.#soltar = soltar;
+    this.#detenerTodo = detenerTodo;
+    this.#requisitosReal = requisitosReal;
+    this.#alCambiarModo = alCambiarModo;
+  }
+
+  get simulando() { return this.#simulando; }
+
+  iniciar() {
+    this.#conectarDom();
+    this.#pintarModo();
+    this.#pintarSliders();
+    setInterval(() => this.#pintarIndicadores(), 500);
+    this.#pintarIndicadores();
+    this.#alCambiarModo(this.#simulando);
+  }
+
+  // =================== Entrada desde CONTROL ===================
+
+  /** Observa TODA solicitud (cualquier modalidad) para mostrar fuente y medir latencia. */
+  notarSolicitud(nombre, fuente) {
+    this.#ultimaSolicitud = { nombre, fuente: String(fuente ?? "—").replace(/ \(mantenido\)$/, ""), t: performance.now() };
+    this.#$("g3IndModalidad").textContent = this.#ultimaSolicitud.fuente;
+  }
+
+  /** Simulador (solo DEMO): lo invoca ServicioComandos en lugar de la API. */
+  simular(nombre, fuente) {
+    if (!this.#simulando) return false;
+    if (!MAPA_COMANDOS[nombre]) {
+      this.#registrar(`Simulador: «${nombre}» no tiene equivalente en el gemelo`, "rechazado");
+      return false;
+    }
+    const r = Mov.ordenar(this.#estado, nombre, Date.now(), PLAZO_MS);
+    this.#ui.iniciarAccion(`${ETIQUETAS[nombre] ?? nombre} · SIMULADO (sin API) · ${fuente}`);
+    this.#ui.fijarEtapa("api", null);
+    this.#ui.fijarEtapa("evento", null);
+    this.#aplicarOrden(nombre, "DEMO", fuente);
+    this.#pendienteRender = { t0: this.#ultimaSolicitud?.t ?? performance.now(), tipo: "orden→render (simulado)" };
+    if (!String(fuente).includes("mantenido")) this.#registrar(`${nombre} simulado · ${fuente} · ${r.motivo}`, "ok");
+    return r.ok;
+  }
+
+  /** Eventos del WSS único de CONTROL. Solo animan en modo REAL. */
+  recibirEvento(evt) {
+    const tRecibido = performance.now();
+    const r = this.#filtro.evaluar(evt, this.#idVehiculo(), Date.now());
+    if (r.reconexion) {
+      if (!this.#simulando) {
+        Mov.detener(this.#estado);
+        this.#fijarPose("desconocida");
+      }
+      this.#registrar(r.motivo, "info");
+      return;
+    }
+    if (!r.aceptar) {
+      if (evt?.evento && !["CONEXION_ESTABLECIDA", "ESTADO", "PING", "PONG"].includes(evt.evento)) this.#registrar(`Ignorado: ${r.motivo}`, "rechazado");
+      return;
+    }
+    if (this.#simulando) {
+      this.#registrar(`${r.codigo} recibido por WSS, ignorado: el gemelo está en DEMO (simulador)`, "info");
+      return;
+    }
+    Mov.ordenar(this.#estado, r.codigo, Date.now(), r.plazoMs);
+    this.#aplicarOrden(r.codigo, evt.evento === "DEMO_MOVIMIENTO" ? `DEMO RDS #${evt.orden ?? "?"}` : "REAL", evt.origen);
+    const deSolicitud = this.#ultimaSolicitud && this.#ultimaSolicitud.nombre === r.codigo && tRecibido - this.#ultimaSolicitud.t < 5000;
+    this.#pendienteRender = deSolicitud
+      ? { t0: this.#ultimaSolicitud.t, tWss: tRecibido, tipo: "orden→render (REST+WSS)" }
+      : { t0: tRecibido, tWss: tRecibido, tipo: "WSS→render" };
+    const red = Date.now() - horaEvento(evt.timestamp);
+    this.#$("g3IndRed").textContent = Number.isFinite(red) ? `${Math.max(0, Math.round(red))} ms` : "—";
+    this.#registrar(`${evt.evento} ${r.codigo} · plazo ${r.plazoMs} ms · animado`, "ok");
+  }
+
+  /** Estado del WSS de CONTROL. Perderlo en REAL vuelve a DEMO y exige re-armar. */
+  wsCambio(enLinea) {
+    if (!enLinea && !this.#simulando) {
+      this.#volverADemo("Se perdió el WebSocket");
+    }
+    this.#pintarIndicadores();
+  }
+
+  /** STOP/DETENER de cualquier fuente (lo llama #detenerTodo de CONTROL). */
+  marcarStop(fuente) {
+    this.#stopHasta = performance.now() + 2500;
+    if (this.#simulando) Mov.detener(this.#estado);
+    this.#registrar(`STOP · ${fuente}`, "stop");
+    this.#pintarIndicadores();
+  }
+
+  alCambiarVista(vista) {
+    this.#vista = vista;
+    if (vista !== "gemelo") this.#soltarPad();
+    this.#ubicarLienzo();
+  }
+
+  // =================== Modo DEMO / REAL ===================
+
+  #fijarModo(simular) {
+    if (simular === this.#simulando) return;
+    if (simular) {
+      this.#volverADemo("Cambio manual a DEMO");
+      return;
+    }
+    const faltas = this.#faltasReal();
+    if (faltas.length) {
+      this.#ui.aviso(`Para el modo REAL falta: ${faltas.join(", ")}.`, "alerta", 6000);
+      this.#pintarModo();
+      return;
+    }
+    Mov.detener(this.#estado);
+    this.#simulando = false;
+    this.#filtro.reiniciar();
+    this.#fijarPose("estimada");
+    this.#alCambiarModo(false);
+    this.#registrar("Modo REAL armado: las órdenes van a la API y el gemelo sigue los eventos WSS", "real");
+    this.#ui.aviso("Modo REAL: la excavadora física se moverá. Mantén la parada local al alcance.", "alerta", 6000);
+    this.#pintarModo();
+  }
+
+  #volverADemo(motivo) {
+    const eraReal = !this.#simulando;
+    this.#soltarPad();
+    if (eraReal) this.#detenerTodo(motivo);   // DETENER real ANTES de activar el simulador (va a la API)
+    this.#simulando = true;
+    Mov.detener(this.#estado);
+    this.#alCambiarModo(true);
+    for (const id of ["g3ChkZona", "g3ChkParo", "g3ChkWatchdog"]) this.#$(id).checked = false;
+    this.#fijarPose("simulada");
+    if (eraReal) {
+      this.#registrar(`${motivo}: modo DEMO (simulador). Re-arma REAL a mano.`, "stop");
+      this.#ui.aviso(`${motivo}. El gemelo volvió a DEMO (simulador); para REAL hay que autorizar de nuevo.`, "alerta", 7000);
+    }
+    this.#pintarModo();
+  }
+
+  #faltasReal() {
+    const f = [];
+    if (!this.#$("g3ChkZona").checked) f.push("confirmar zona despejada");
+    if (!this.#$("g3ChkParo").checked) f.push("confirmar parada local");
+    if (!this.#$("g3ChkWatchdog").checked) f.push("confirmar watchdog del firmware");
+    return f.concat(this.#requisitosReal());
+  }
+
+  #fijarPose(tipo) {
+    this.#poseTexto = tipo;
+    this.#estado.poseConocida = tipo !== "desconocida";
+    const el = this.#$("g3IndPose");
+    el.dataset.pose = tipo;
+    el.textContent = { simulada: "Simulada (DEMO)", estimada: "Estimada (sin sensores)", desconocida: "Desconocida · re-alinear" }[tipo];
+    const hud = this.#$("g3HudPose");
+    hud.dataset.pose = tipo;
+    hud.textContent = { simulada: "POSE SIMULADA", estimada: "POSE ESTIMADA", desconocida: "POSE DESCONOCIDA — tras reconexión no se reproducen órdenes; re-alinea y pulsa «Reiniciar pose»" }[tipo];
+  }
+
+  // =================== DOM ===================
+
+  #conectarDom() {
+    this.#$("g3BtnDemo").addEventListener("click", () => this.#fijarModo(true));
+    this.#$("g3BtnReal").addEventListener("click", () => this.#fijarModo(false));
+    for (const id of ["g3ChkZona", "g3ChkParo", "g3ChkWatchdog"]) {
+      this.#$(id).addEventListener("change", (e) => {
+        if (!this.#simulando && !e.target.checked) this.#volverADemo("Autorización retirada");
+        else this.#pintarModo();
+      });
+    }
+
+    this.#$("g3BtnStop").addEventListener("click", () => this.#detenerTodo("STOP del gemelo"));
+    this.#$("g3BtnReset").addEventListener("click", () => this.#vistaCamara("diag"));
+    this.#$("g3BtnPantalla").addEventListener("click", () => this.#pantallaCompleta());
+    this.#$("g3BtnMini").addEventListener("click", () => { this.#miniActiva = !this.#miniActiva; this.#ubicarLienzo(); this.#pintarModo(); });
+    this.#$("g3BtnSeguir").addEventListener("click", () => { this.#seguir = !this.#seguir; this.#pintarModo(); });
+    this.#$("g3MiniCerrar").addEventListener("click", (e) => { e.stopPropagation(); this.#miniActiva = false; this.#ubicarLienzo(); this.#pintarModo(); });
+    this.#$("g3Mini").addEventListener("click", () => { location.hash = "#gemelo"; });
+    document.querySelectorAll("[data-g3-vista]").forEach((b) => b.addEventListener("click", () => this.#vistaCamara(b.dataset.g3Vista)));
+    this.#$("g3BtnPose").addEventListener("click", () => {
+      Mov.restablecer(this.#estado);
+      this.#rastroN = 0;
+      if (!this.#simulando) this.#fijarPose("estimada");
+      this.#pintarSliders();
+      this.#vistaCamara("diag");
+      this.#registrar("Pose visual reiniciada (no mueve la unidad física)", "info");
+    });
+
+    // Pad del gemelo: mismo flujo que el joystick (mantener = repetir; soltar = DETENER)
+    document.querySelectorAll("[data-g3-cmd]").forEach((b) => {
+      const nombre = b.dataset.g3Cmd;
+      if (b.dataset.g3Pulso !== undefined) {
+        b.addEventListener("click", () => this.#solicitar(nombre, "gemelo"));
+        return;
+      }
+      const duenio = `gemelo ${nombre}`;
+      const soltar = () => { if (b.classList.contains("presionado")) { b.classList.remove("presionado"); this.#soltar(duenio); } };
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        b.setPointerCapture?.(e.pointerId);
+        b.classList.add("presionado");
+        this.#presionar(nombre, duenio);
+      });
+      b.addEventListener("pointerup", soltar);
+      b.addEventListener("pointercancel", soltar);
+      b.addEventListener("lostpointercapture", soltar);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+    });
+
+    // Prueba de articulaciones (solo DEMO): fija el ángulo dentro de los límites
+    for (const art of ["torreta", "brazo", "antebrazo", "cucharon"]) {
+      const sl = this.#$(`g3Sl_${art}`);
+      const a = ARTICULACIONES[art];
+      sl.min = a.min ?? -180; sl.max = a.max ?? 180; sl.step = 1;
+      sl.addEventListener("input", () => {
+        if (!this.#simulando) return;
+        Mov.detener(this.#estado);
+        Mov.fijarArticulacion(this.#estado, art, Number(sl.value));
+        this.#$(`g3Out_${art}`).textContent = `${Math.round(this.#estado[art])}°`;
+      });
+    }
+    document.addEventListener("fullscreenchange", () => requestAnimationFrame(() => this.#redimensionar()));
+  }
+
+  #soltarPad() {
+    document.querySelectorAll("[data-g3-cmd].presionado").forEach((b) => {
+      b.classList.remove("presionado");
+      this.#soltar(`gemelo ${b.dataset.g3Cmd}`);
+    });
+  }
+
+  #pintarModo() {
+    const sim = this.#simulando;
+    this.#$("g3BtnDemo").classList.toggle("activo", sim);
+    this.#$("g3BtnReal").classList.toggle("activo", !sim);
+    this.#$("g3BtnDemo").setAttribute("aria-pressed", String(sim));
+    this.#$("g3BtnReal").setAttribute("aria-pressed", String(!sim));
+    const faltas = this.#faltasReal();
+    this.#$("g3Faltas").textContent = sim
+      ? (faltas.length ? `Para REAL falta: ${faltas.join(" · ")}` : "Listo para armar REAL.")
+      : "REAL armado: el gemelo solo se mueve con eventos WSS válidos.";
+    this.#$("g3BtnReal").disabled = sim && faltas.length > 0;
+    document.body.classList.toggle("gemelo-real", !sim);
+    const chip = this.#$("g3ChipModo");
+    chip.hidden = false;
+    chip.dataset.modo = sim ? "demo" : "real";
+    chip.querySelector("span").textContent = sim ? "DEMO · simulador" : "REAL";
+    chip.title = sim ? "Gemelo en DEMO: las órdenes se simulan y NO llegan a la excavadora" : "Gemelo en REAL: las órdenes van a la API";
+    for (const art of ["torreta", "brazo", "antebrazo", "cucharon"]) this.#$(`g3Sl_${art}`).disabled = !sim;
+    this.#$("g3SlNota").textContent = sim ? "Mueve cada articulación dentro de sus límites (solo en DEMO)." : "Bloqueado en REAL: el gemelo solo refleja eventos WSS.";
+    this.#$("g3BtnMini").setAttribute("aria-pressed", String(this.#miniActiva));
+    this.#$("g3BtnSeguir").setAttribute("aria-pressed", String(this.#seguir));
+    this.#$("g3IndModo").textContent = sim ? "DEMO (simulador)" : "REAL (WSS)";
+    this.#$("g3IndModo").dataset.modo = sim ? "demo" : "real";
+    this.#$("g3HudModo").textContent = sim ? "DEMO · SIMULADOR" : "REAL · WSS";
+    this.#$("g3HudModo").dataset.modo = sim ? "demo" : "real";
+    if (sim && this.#poseTexto !== "simulada") this.#fijarPose("simulada");
+  }
+
+  #pintarSliders() {
+    for (const art of ["torreta", "brazo", "antebrazo", "cucharon"]) {
+      this.#$(`g3Sl_${art}`).value = Math.round(this.#estado[art]);
+      this.#$(`g3Out_${art}`).textContent = `${Math.round(this.#estado[art])}°`;
+    }
+  }
+
+  #pintarIndicadores() {
+    const copiar = (de, a) => {
+      const chip = document.getElementById(de);
+      const el = this.#$(a);
+      if (!chip || !el) return;
+      el.dataset.estado = chip.dataset.estado ?? "";
+      el.textContent = chip.querySelector(".status-value")?.textContent ?? "—";
+    };
+    copiar("estadoApi", "g3IndApi");
+    copiar("estadoWs", "g3IndWs");
+    copiar("estadoRds", "g3IndRds");
+    const stop = performance.now() < this.#stopHasta;
+    const ind = this.#$("g3IndStop");
+    ind.dataset.stop = stop ? "1" : "0";
+    ind.textContent = stop ? "STOP aplicado" : (this.#estado.activo ? "En movimiento" : "Detenido");
+    if (!this.#simulando) this.#pintarModo();     // los requisitos de REAL pueden cambiar
+    else this.#$("g3Faltas").textContent = (() => { const f = this.#faltasReal(); return f.length ? `Para REAL falta: ${f.join(" · ")}` : "Listo para armar REAL."; })();
+    if (this.#simulando) this.#$("g3BtnReal").disabled = this.#faltasReal().length > 0;
+  }
+
+  #aplicarOrden(codigo, modo, fuente) {
+    this.#$("g3IndComando").textContent = `${ETIQUETAS[codigo] ?? codigo} · ${modo}`;
+    if (fuente) this.#$("g3IndModalidad").textContent = String(fuente).replace(/ \(mantenido\)$/, "");
+    if (codigo === "DETENER") this.#stopHasta = performance.now() + 2500;
+  }
+
+  #registrar(texto, tipo = "info") {
+    const ul = this.#$("g3Registro");
+    if (!ul) return;
+    const li = document.createElement("li");
+    li.dataset.tipo = tipo;
+    const h = new Date().toLocaleTimeString("es-MX", { hour12: false });
+    li.textContent = `${h} · ${texto}`;
+    ul.prepend(li);
+    while (ul.children.length > 14) ul.lastChild.remove();
+  }
+
+  // =================== Three.js ===================
+
+  /** Carga diferida: el modelo se crea la primera vez que el gemelo es visible. */
+  async #asegurarEscena() {
+    if (this.#renderer || this.#cargando) return;
+    this.#cargando = true;
+    const carga = this.#$("g3Carga");
+    const texto = this.#$("g3CargaTexto");
+    carga.hidden = false;
+    try {
+      this.#renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    } catch (e) {
+      this.#cargando = false;
+      carga.hidden = true;
+      this.#$("g3Error").hidden = false;
+      this.#$("g3ErrorTexto").textContent = `Este navegador no pudo crear WebGL: ${e.message}`;
+      return;
+    }
+    const r = this.#renderer;
+    const ligero = window.matchMedia("(max-width: 768px)").matches;   // teléfono: menos píxeles y sombra más chica
+    r.setPixelRatio(Math.min(window.devicePixelRatio, ligero ? 1.5 : 2));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.domElement.className = "g3-lienzo";
+    r.domElement.setAttribute("aria-label", "Gemelo digital 3D de la excavadora");
+    r.domElement.setAttribute("role", "img");
+
+    this.#escena = new THREE.Scene();
+    this.#escena.background = new THREE.Color(0x1d2127);
+    this.#escena.fog = new THREE.Fog(0x1d2127, 1.2, 3.2);
+    this.#escena.add(new THREE.HemisphereLight(0xffffff, 0x6d5d4b, 1.15));
+    this.#sol = new THREE.DirectionalLight(0xffffff, 2.3);
+    this.#sol.position.set(0.25, 0.42, 0.3);
+    this.#sol.castShadow = true;
+    Object.assign(this.#sol.shadow.camera, { left: -0.32, right: 0.32, top: 0.32, bottom: -0.32, near: 0.01, far: 2 });
+    this.#sol.shadow.mapSize.set(ligero ? 1024 : 2048, ligero ? 1024 : 2048);
+    this.#sol.shadow.bias = -0.0005;
+    this.#escena.add(this.#sol, this.#sol.target);
+
+    const piso = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x8c7a63, roughness: 0.92 }));
+    piso.rotation.x = -Math.PI / 2;
+    piso.receiveShadow = true;
+    this.#escena.add(piso);
+    const rejilla = new THREE.GridHelper(4, 80, 0x5b4e3f, 0x75664f);   // celdas de 5 cm
+    rejilla.position.y = 0.0004;
+    this.#escena.add(rejilla);
+
+    this.#rastroPos = new Float32Array(RASTRO_MAX * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(this.#rastroPos, 3));
+    geo.setDrawRange(0, 0);
+    this.#rastro = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.7 }));
+    this.#rastro.frustumCulled = false;
+    this.#escena.add(this.#rastro);
+
+    this.#camara = new THREE.PerspectiveCamera(38, 16 / 10, 0.005, 10);
+    this.#camara.position.set(...VISTAS.diag);
+    this.#controles = new OrbitControls(this.#camara, r.domElement);
+    this.#controles.target.copy(OBJETIVO);
+    this.#controles.enableDamping = true;
+    this.#controles.minDistance = 0.12;
+    this.#controles.maxDistance = 1.6;
+    this.#controles.maxPolarAngle = Math.PI * 0.495;     // no se mete bajo el piso
+    this.#controles.update();
+
+    // Modelo: GLB (nombres estables) con barra de progreso; si falla, respaldo procedural
+    let origen = "GLB", bytes = 0;
+    try {
+      const gltf = await new GLTFLoader().loadAsync(URL_MODELO, (p) => {
+        bytes = p.total || p.loaded;
+        if (p.total) texto.textContent = `Cargando modelo 3D… ${Math.round((p.loaded / p.total) * 100)} %`;
+      });
+      const raiz = gltf.scene.getObjectByName("excavadora") ?? gltf.scene;
+      raiz.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.#nodos = enlazarNodos(raiz);
+      if (!this.#nodos) throw new Error("al GLB le faltan nodos con nombre estable");
+      this.#escena.add(gltf.scene);
+    } catch (e) {
+      origen = "procedural";
+      console.warn("[gemelo] GLB no disponible, se usa el modelo procedural:", e.message);
+      const { raiz } = construirExcavadora();
+      this.#nodos = enlazarNodos(raiz);
+      this.#escena.add(raiz);
+    }
+    this.#$("g3IndModelo").textContent = origen === "GLB" ? `GLB ${(bytes / 1048576).toFixed(2)} MB · nodos verificados` : "Procedural (respaldo)";
+    this.#cargando = false;
+    carga.hidden = true;
+
+    const ro = new ResizeObserver(() => this.#redimensionar());
+    ro.observe(this.#$("g3Escena"));
+    ro.observe(this.#$("g3Mini"));
+    this.#ubicarLienzo();
+    this.#ultimoFrame = performance.now();
+    this.#fpsDesde = this.#ultimoFrame;
+    requestAnimationFrame((t) => this.#bucle(t));      // ÚNICO bucle de animación
+  }
+
+  #visible() {
+    if (document.hidden) return false;
+    return this.#vista === "gemelo" || (this.#miniActiva && !document.body.classList.contains("sin-unidad"));
+  }
+
+  /** Mueve el ÚNICO lienzo entre la pestaña GEMELO y la vista flotante. */
+  #ubicarLienzo() {
+    const enGemelo = this.#vista === "gemelo";
+    const mini = this.#$("g3Mini");
+    mini.hidden = enGemelo || !this.#miniActiva;
+    if (!this.#visible()) return;
+    if (!this.#renderer) { this.#asegurarEscena(); return; }
+    const destino = enGemelo ? this.#$("g3Escena") : mini;
+    const lienzo = this.#renderer.domElement;
+    if (lienzo.parentElement !== destino) destino.prepend(lienzo);
+    this.#controles.enabled = enGemelo;
+    this.#redimensionar();
+  }
+
+  #redimensionar() {
+    if (!this.#renderer) return;
+    const cont = this.#renderer.domElement.parentElement;
+    if (!cont) return;
+    const w = Math.max(1, cont.clientWidth), h = Math.max(1, cont.clientHeight);
+    this.#renderer.setSize(w, h, false);
+    this.#camara.aspect = w / h;
+    this.#camara.updateProjectionMatrix();
+  }
+
+  #vistaCamara(nombre) {
+    if (!this.#camara) return;
+    const base = new THREE.Vector3(this.#estado.x, 0, this.#estado.z);
+    this.#controles.target.copy(OBJETIVO).add(base);
+    this.#camara.position.set(...(VISTAS[nombre] ?? VISTAS.diag)).add(base);
+    this.#controles.update();
+  }
+
+  async #pantallaCompleta() {
+    const el = this.#$("g3Escena");
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await el.requestFullscreen();
+    } catch {
+      el.classList.toggle("g3-maximizada");      // iPhone: sin Fullscreen API para elementos
+      this.#redimensionar();
+    }
+  }
+
+  #bucle(t) {
+    requestAnimationFrame((tt) => this.#bucle(tt));
+    const dt = (t - this.#ultimoFrame) / 1000;    // twin-motion acota a DT_MAX_S
+    this.#ultimoFrame = t;
+
+    const eventos = Mov.paso(this.#estado, dt, Date.now());
+    for (const ev of eventos) {
+      if (ev.tipo === "LIMITE" && (this.#ultimoLimite.art !== ev.articulacion || t - this.#ultimoLimite.t > 3000)) {
+        this.#registrar(`Límite de ${ev.articulacion} alcanzado: movimiento detenido`, "stop");
+      }
+      if (ev.tipo === "LIMITE") this.#ultimoLimite = { art: ev.articulacion, t };
+    }
+    if (!this.#visible()) return;                 // sin dibujar si nadie lo ve (ahorra batería)
+
+    aplicarPose(this.#nodos, this.#estado);
+    const pos = this.#nodos.raiz.position;
+    if (this.#seguir) {
+      const d = pos.clone().sub(this.#posAnterior);
+      if (d.lengthSq() > 0) { this.#camara.position.add(d); this.#controles.target.add(d); }
+    }
+    this.#posAnterior.copy(pos);
+    this.#sol.position.set(pos.x + 0.25, 0.42, pos.z + 0.3);
+    this.#sol.target.position.copy(pos);
+    this.#agregarRastro(pos);
+    this.#controles.update();
+    this.#renderer.render(this.#escena, this.#camara);
+
+    if (this.#pendienteRender) {
+      const ms = performance.now() - this.#pendienteRender.t0;
+      this.#$("g3IndLatencia").textContent = `${Math.round(ms)} ms · ${this.#pendienteRender.tipo}`;
+      if (this.#pendienteRender.tWss) {
+        this.#$("g3IndWssRender").textContent = `${Math.round(performance.now() - this.#pendienteRender.tWss)} ms`;
+      }
+      this.#pendienteRender = null;
+    }
+    this.#frames++;
+    if (t - this.#fpsDesde >= 1000) {
+      this.#fps = Math.round((this.#frames * 1000) / (t - this.#fpsDesde));
+      this.#frames = 0;
+      this.#fpsDesde = t;
+      this.#$("g3HudFps").textContent = `${this.#fps} FPS`;
+      this.#$("g3HudFps").dataset.bajo = this.#fps < 30 ? "1" : "0";
+      this.#pintarOdometria();
+    }
+    if (performance.now() < this.#estado.sonidoHasta) this.#$("g3HudSonido").hidden = false;
+    else this.#$("g3HudSonido").hidden = true;
+  }
+
+  #agregarRastro(pos) {
+    if (this.#rastroN > 0) {
+      const i = (this.#rastroN - 1) * 3;
+      const dx = this.#rastroPos[i] - pos.x, dz = this.#rastroPos[i + 2] - pos.z;
+      if (dx * dx + dz * dz < 0.002 * 0.002) return;
+    } else if (pos.x === 0 && pos.z === 0) {
+      this.#rastro.geometry.setDrawRange(0, 0);
+      return;
+    }
+    if (this.#rastroN >= RASTRO_MAX) {
+      this.#rastroPos.copyWithin(0, 3);
+      this.#rastroN = RASTRO_MAX - 1;
+    }
+    this.#rastroPos.set([pos.x, 0.001, pos.z], this.#rastroN * 3);
+    this.#rastroN++;
+    this.#rastro.geometry.attributes.position.needsUpdate = true;
+    this.#rastro.geometry.setDrawRange(0, this.#rastroN);
+  }
+
+  #pintarOdometria() {
+    const e = this.#estado;
+    const grados = (Mov.normalizarGrados((e.rumbo * 180) / Math.PI)).toFixed(0);
+    const v = ((e.vDer + e.vIzq) / 2).toFixed(3);
+    const w = (((e.vDer - e.vIzq) / MEDIDAS.SEPARACION_ORUGAS) * 180 / Math.PI).toFixed(0);
+    this.#$("g3IndOdometria").textContent = `x ${e.x.toFixed(3)} m · z ${e.z.toFixed(3)} m · rumbo ${grados}° · v ${v} m/s · ω ${w}°/s`;
+    this.#$("g3IndArticulaciones").textContent =
+      `plataforma ${Math.round(e.torreta)}° · brazo ${Math.round(e.brazo)}° · antebrazo ${Math.round(e.antebrazo)}° · cucharón ${Math.round(e.cucharon)}°`;
+    if (this.#simulando && document.activeElement?.type !== "range") this.#pintarSliders();
+  }
+}

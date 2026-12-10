@@ -17,7 +17,8 @@
 //     ├─ VistaMonitoreo     (tarjeta y tabla)
 //     ├─ VistaGestos        (5.1: cámara + MediaPipe → mismos comandos y mismo WSS)
 //     ├─ VistaSensores      (5.2: giroscopio + acelerómetro del teléfono)
-//     └─ VistaVoz           (5.3: voz → IA (servicio auxiliar) → propuesta → confirmación)
+//     ├─ VistaVoz           (5.3: voz → IA (servicio auxiliar) → propuesta → confirmación)
+//     └─ VistaGemelo        (5.4: gemelo digital 3D · DEMO simulador / REAL por WSS)
 //
 //     ├─ Sesion / PantallaAcceso / BarraSesion (4.3: login, invitado, Mis vehículos)
 //     └─ VistaAdministracion (ADMIN) · VistaCuenta (USUARIO)
@@ -47,6 +48,7 @@ import { ServicioMonitoreo } from "./ServicioMonitoreo.js";
 import { VistaGestos } from "./gestos/VistaGestos.js";
 import { VistaSensores } from "./sensores/VistaSensores.js";
 import { VistaVoz } from "./voz/VistaVoz.js";
+import { VistaGemelo } from "./gemelo/VistaGemelo.js";
 
 class AplicacionControl {
   #ui = new Interfaz();
@@ -71,6 +73,7 @@ class AplicacionControl {
   #gestos = null;         // fuente de control por gestos (pestaña GESTOS)
   #sensores = null;       // fuente de control por sensores del teléfono (pestaña SENSORES)
   #voz = null;            // fuente de control por voz con IA (pestaña VOZ)
+  #gemelo = null;         // gemelo digital 3D (pestaña GEMELO)
   #catalogoVoz = new Set();
   #ws;
   #joystick;
@@ -132,6 +135,7 @@ class AplicacionControl {
     this.#crearGestos();
     this.#crearSensores();
     this.#crearVoz();
+    this.#crearGemelo();
     this.#configurarMonitoreo();
     this.#cargarDatos();
   }
@@ -179,6 +183,7 @@ class AplicacionControl {
           this.#monitoreo.sincronizar("volver a MONITOREO");
         }
         if (vista === "administracion") this.#vistaGestion?.mostrar();
+        this.#gemelo?.alCambiarVista(vista);
       },
     });
     this.#navegacion.iniciar();
@@ -217,6 +222,7 @@ class AplicacionControl {
           this.#sensores?.desarmarPorFuera("WebSocket desconectado");
           this.#voz?.desarmarPorFuera("WebSocket desconectado");
         }
+        this.#gemelo?.wsCambio(this.#wsEnLinea);
         this.#gestos?.actualizar();
         this.#sensores?.actualizar();
         this.#voz?.actualizar();
@@ -258,6 +264,7 @@ class AplicacionControl {
     this.#gestos?.recibirEvento(evt);
     this.#sensores?.recibirEvento(evt);
     this.#voz?.recibirEvento(evt);
+    this.#gemelo?.recibirEvento(evt);
   }
 
   // ---------------- Joystick ----------------
@@ -298,6 +305,11 @@ class AplicacionControl {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") this.#detenerTodo("tecla Esc"); });
 
     document.getElementById("btnIniciarDemo").addEventListener("click", () => {
+      if (this.#gemelo?.simulando) {
+        // Las secuencias DEMO guardadas en RDS mueven la unidad FÍSICA: no se permiten con el simulador
+        this.#ui.aviso("El gemelo está en DEMO (simulador). Para ejecutar una secuencia de RDS arma el modo REAL en la pestaña Gemelo.", "alerta", 6000);
+        return;
+      }
       this.#mando.cancelar();
       this.#efectos.detenerReversa();
       this.#demo.iniciar();
@@ -339,6 +351,7 @@ class AplicacionControl {
     this.#mando.cancelar();
     this.#efectos.detenerReversa();
     this.#comandos.solicitar(COMANDO_DETENER, fuente);
+    this.#gemelo?.marcarStop(fuente);
     this.#torreta.mostrar("paro", 1800);
     this.#efectos.alarmaParo();
     this.#efectos.vibrar([90, 50, 90]);
@@ -377,7 +390,7 @@ class AplicacionControl {
   }
 
   #actualizarHabilitacion() {
-    const libre = this.#catalogoListo && !this.#demo.activa;
+    const libre = (this.#catalogoListo || this.#comandos.simulando) && !this.#demo.activa;
     if (!libre) {
       this.#mando.cancelar();
       this.#efectos.detenerReversa();
@@ -403,11 +416,7 @@ class AplicacionControl {
       detenerDesarmado: (motivo) => this.#detenerTodo(motivo),
       faltasExternas: () => {
         const f = [];
-        if (!this.#wsEnLinea) f.push("WebSocket en línea");
-        if (!this.#catalogoListo) f.push("catálogo de comandos");
-        else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
-        if (this.#demo.activa) f.push("que termine la DEMO");
-        return f;
+        return this.#faltasComunes();
       },
     });
     this.#gestos.iniciar();
@@ -415,14 +424,7 @@ class AplicacionControl {
   }
 
   #crearSensores() {
-    const faltasComunes = () => {
-      const f = [];
-      if (!this.#wsEnLinea) f.push("WebSocket en línea");
-      if (!this.#catalogoListo) f.push("catálogo de comandos");
-      else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
-      if (this.#demo.activa) f.push("que termine la DEMO");
-      return f;
-    };
+    const faltasComunes = () => this.#faltasComunes();
     this.#sensores = new VistaSensores({
       // Mismo servicio único de CONTROL: catálogo real, prioridad de DETENER y espera del evento WSS
       enviar: (nombre) => this.#comandos.solicitar(nombre, "sensores"),
@@ -443,15 +445,57 @@ class AplicacionControl {
       detenerDesarmado: (motivo) => this.#detenerTodo(motivo),
       faltasExternas: () => {
         const f = [];
+        return this.#faltasComunes();
+      },
+    });
+    this.#voz.iniciar();
+    document.getElementById("tabVoz").hidden = false;
+  }
+
+  /** Requisitos para armar una fuente. Con el gemelo en DEMO (simulador) no hace falta WSS ni API. */
+  #faltasComunes() {
+    const f = [];
+    if (this.#demo.activa) f.push("que termine la DEMO");
+    if (this.#comandos.simulando) return f;
+    if (!this.#wsEnLinea) f.push("WebSocket en línea");
+    if (!this.#catalogoListo) f.push("catálogo de comandos");
+    else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
+    return f;
+  }
+
+  // ---------------- GEMELO DIGITAL (práctica 5.4) ----------------
+  #crearGemelo() {
+    this.#gemelo = new VistaGemelo({
+      ui: this.#ui,
+      idVehiculo: () => CONFIG.VEHICULO_ID,
+      // Mismo servicio único: en DEMO se simula, en REAL va por las 21 APIs
+      solicitar: (nombre, fuente) => this.#comandos.solicitar(nombre, fuente),
+      presionar: (nombre, duenio) => this.#iniciarMovimiento(nombre, duenio),
+      soltar: (duenio) => this.#terminarMovimiento(duenio),
+      detenerTodo: (motivo) => this.#detenerTodo(motivo),
+      requisitosReal: () => {
+        const f = [];
         if (!this.#wsEnLinea) f.push("WebSocket en línea");
+        if (document.getElementById("estadoApi")?.dataset.estado !== "disponible") f.push("API disponible");
         if (!this.#catalogoListo) f.push("catálogo de comandos");
         else if (!this.#comandos.existe(COMANDO_DETENER)) f.push("DETENER en el catálogo");
         if (this.#demo.activa) f.push("que termine la DEMO");
         return f;
       },
+      alCambiarModo: (simulando) => {
+        this.#mando.cancelar();
+        this.#efectos.detenerReversa();
+        this.#comandos.establecerSimulador(simulando ? (n, f) => this.#gemelo.simular(n, f) : null);
+        // Al cambiar de modo, ninguna fuente queda armada con las reglas del modo anterior
+        this.#gestos?.desarmarPorFuera("Cambio de modo del gemelo", { detener: false });
+        this.#sensores?.desarmarPorFuera("Cambio de modo del gemelo", { detener: false });
+        this.#voz?.desarmarPorFuera("Cambio de modo del gemelo", { detener: false });
+        if (this.#joystick) this.#actualizarHabilitacion();
+      },
     });
-    this.#voz.iniciar();
-    document.getElementById("tabVoz").hidden = false;
+    this.#comandos.establecerObservador((n, f) => this.#gemelo.notarSolicitud(n, f));
+    this.#gemelo.iniciar();
+    document.getElementById("tabGemelo").hidden = false;
   }
 
   // ---------------- Carga inicial ----------------

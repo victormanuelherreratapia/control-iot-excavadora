@@ -1,4 +1,4 @@
-# Excavadora IoT · Control, Gestos, Sensores, Voz, Monitoreo y Administración
+# Excavadora IoT · Control, Gestos, Sensores, Voz, Gemelo 3D, Monitoreo y Administración
 
 Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **administrar comercialmente** vehículos IoT. Permite controlar una excavadora IoT (joystick virtual, botones táctiles, paro de emergencia y DEMO) y **monitorear** en tiempo real sus últimos movimientos, consumiendo la API REST y el WebSocket (WSS) desplegados en AWS con Amazon RDS.
 
@@ -9,9 +9,10 @@ Plataforma web responsiva (Mobile First) para **controlar**, **monitorear** y **
 **Control por gestos:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#gestos
 **Control con sensores del teléfono:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#sensores
 **Control por voz con IA:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#voz
+**Gemelo digital 3D:** https://victormanuelherreratapia.github.io/control-iot-excavadora/#gemelo
 
 ## Tecnologías
-HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetch API + async/await · WebSocket nativo · GitHub Pages
+HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetch API + async/await · WebSocket nativo · Three.js 0.160 (WebGL, GLB) · GitHub Pages
 
 ## Vistas
 | Vista | Contenido |
@@ -20,6 +21,7 @@ HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+ (módulos nativos y POO) · Fetc
 | **GESTOS** (práctica 5.1) | Cámara + MediaPipe Hand Landmarker (21 puntos × 2 manos): los gestos se convierten en los mismos comandos del catálogo |
 | **SENSORES** (práctica 5.2) | Giroscopio y acelerómetro del teléfono: inclinar, rotar y sacudir generan los mismos comandos del catálogo |
 | **VOZ** (práctica 5.3) | Instrucciones habladas en español interpretadas por IA (Groq/Gemini) en un servicio auxiliar; cada propuesta se confirma antes de enviarse |
+| **GEMELO 3D** (práctica 5.4) | Modelo 3D articulado de la excavadora 970 TOP (Three.js). **DEMO (simulador)** por defecto; **REAL** con autorización: se anima solo con eventos WSS válidos |
 | **MONITOREO** (práctica 4.2) | Tarjeta del último movimiento con fecha y hora reales, y tabla de los últimos 10 movimientos individuales |
 | **ADMINISTRACIÓN** (práctica 4.3) | Dashboard, unidades, clientes, modelos, demos de fábrica, invitados y auditoría. Para el Usuario es **Mi cuenta**: Mis vehículos, soporte y demos privadas |
 
@@ -84,6 +86,53 @@ Micrófono (MediaRecorder ≤ 8 s, ≤ 2 MB) → POST /voice/interpret (servicio
 | «alto», «detente», «para» | **DETENER** (se ejecuta directo) |
 
 Estados `DESARMADO · GRABANDO · INTERPRETANDO · PROPUESTA · CONFIRMADO · ERROR`. Inicia en **modo LOCAL**; en **ENVÍO** cada propuesta vigente (20 s) exige **Confirmar** y manda **una sola orden**; el movimiento dura lo propuesto (500–1000 ms simulados) y después se envía DETENER. **STOP directo sin IA** (botón fijo, Espacio, Esc). Negaciones, órdenes múltiples, ambigüedad, conversación, silencio y códigos inventados se **rechazan sin movimiento**. Error de IA, 429 (cuota), timeout, JSON inválido, caída del WSS o fallo REST → invalida la propuesta, vuelve a LOCAL y **no reenvía**. Sin micrófono o con permiso denegado hay una **entrada de texto de prueba** identificada. La grabación **termina sola al detectar silencio** (detector de voz por energía con ruido de fondo medido). **Manos libres** (opcional, apagado por defecto, solo en ENVÍO): escucha continua y cada propuesta válida se confirma sola; se apaga con STOP, «alto», un error, al pasar a LOCAL o al salir de la pestaña. Archivos: `assets/js/voz/` (audio-manager, ai-client, command-controller, config, VistaVoz), `assets/css/voz.css`, servicio en [`servicio-ia/`](servicio-ia/README.md). Pruebas: `node --test tests/voz/*.test.mjs` (19) y `python -m unittest discover -s servicio-ia/tests` (13).
+
+## Práctica 5.4 · Gemelo digital 3D
+Integrado en la misma aplicación (pestaña **Gemelo 3D**, mini gemelo flotante en las demás pestañas). Reutiliza joystick, botones, gestos, sensores y voz, las 21 APIs, RDS y el **mismo WSS**: no hay otra app ni otra conexión.
+
+```
+Joystick · botones · gestos · sensores · voz · pad del gemelo
+            │
+            ▼
+   ServicioComandos.solicitar(nombre, fuente)   ← un solo servicio, prioridad de DETENER
+            │
+   ┌────────┴──────────────────────────────┐
+   │ DEMO (simulador, por defecto)          │ REAL (autorizado)
+   │ twin-motion simula · sin API           │ POST /api/v1/movimientos/individual
+   │ la unidad física NO se mueve           │      ▼
+   │                                        │ WSS MOVIMIENTO_INDIVIDUAL / DEMO_MOVIMIENTO
+   │                                        │      ▼ twin-sync (filtro)
+   └──────────────► twin-motion ◄───────────┘
+                         ▼
+               twin-model (GLB) → Three.js (render)
+```
+
+| Módulo | Responsabilidad |
+|---|---|
+| `assets/js/gemelo/twin-config.js` | Medidas (m), colores, límites y velocidades, mapa de comandos del catálogo real, plazo 800 ms |
+| `assets/js/gemelo/twin-model.js` | Modelo articulado con **nodos de nombre estable** (`chassis`, `track_left`, `track_right`, `turret_pivot`, `boom_pivot`, `stick_pivot`, `bucket_pivot`…), brazo «banana» con joroba, antebrazo con cuerno, cucharón con placas en «D», nervios, dientes y varillaje animado, calcomanías «TRUCK» y «970 TOP», zapatas animadas, LED |
+| `assets/js/gemelo/twin-motion.js` | Cinemática pura: orugas diferenciales `v=(vR+vL)/2`, `ω=(vR−vL)/sep`, delta acotado (≤ 0.1 s), límites, un solo movimiento activo |
+| `assets/js/gemelo/twin-sync.js` | Filtro WSS: solo la unidad seleccionada, solo eventos de movimiento con código conocido, sin duplicados ni obsoletos (fuera de orden o > 15 s), reconexión sin reproducir órdenes |
+| `assets/js/gemelo/VistaGemelo.js` | Escena (sombras, OrbitControls, pantalla completa, restablecer vista, carga con progreso), modos DEMO/REAL, indicadores, pad, sliders, registro |
+| `assets/models/excavadora-970.glb` | Modelo GLB (1.58 MB, 150 mallas, 17 574 triángulos). Si no carga se usa el modelo procedural idéntico |
+| `assets/vendor/three/` | Three.js 0.160 (MIT) servido desde el repositorio (sin CDN) |
+| `docs/medidas-gemelo.md` | Tabla de medidas virtual vs. referencia, límites, velocidades, calibración y FPS |
+| `docs/exportar-glb.html` · `docs/vista-previa.html` | Regenerar el GLB y verificar nodos · vista previa del modelo |
+
+| Comando del catálogo | Movimiento del gemelo |
+|---|---|
+| AVANZAR / RETROCEDER | ambas orugas ±0.06 m/s |
+| GIRAR_IZQUIERDA / GIRAR_DERECHA | orugas en sentidos opuestos (giro en sitio ≈ 60 °/s) |
+| SUBIR_BRAZO / BAJAR_BRAZO | `boom_pivot` 25 °/s entre −10° y 50° |
+| ABRIR_PALA / CERRAR_PALA («Giro pala izq./der.») | `turret_pivot` 40 °/s, giro completo |
+| SONIDO / LED | aviso «SONIDO» 600 ms / enciende o apaga el LED de la cabina |
+| DETENER | detiene todo de inmediato |
+
+**Seguridad.** Inicia siempre en **DEMO (simulador)**: ninguna fuente llega a la API y las secuencias DEMO guardadas en RDS se bloquean. **REAL** exige marcar *zona despejada*, *parada local a la mano* y *watchdog del firmware*, más WSS en línea, API disponible y catálogo. En REAL el gemelo **solo** se mueve con eventos WSS válidos; cada evento autoriza 800 ms (o `duracion_ms` de la DEMO, máx. 5 s), así que si dejan de llegar eventos el gemelo se detiene igual que el firmware. Si se pierde el WSS o se quita una autorización: DETENER real, vuelta a DEMO y hay que autorizar de nuevo. Tras una reconexión la pose se marca **desconocida** y no se reproducen órdenes antiguas. Sin sensores en la unidad, la pose en REAL es siempre **estimada**. STOP (botón, Esc o Espacio) tiene prioridad en ambos modos.
+
+**Indicadores:** modalidad activa (joystick, botón, gestos, sensores, voz o gemelo), modo DEMO/REAL, último comando, pose (simulada / estimada / desconocida), latencia orden→render y WSS→render, servidor→navegador, STOP, API, WSS, RDS, FPS, odometría y ángulos.
+
+**Pruebas:** `node --test tests/gemelo/*.test.mjs` (14 pruebas con datos sintéticos: cinemática, límites, plazo, DETENER, filtro de eventos y reconexión) y prueba de extremo a extremo en Chromium con API y WSS simulados (26 verificaciones, `tests/gemelo/e2e-gemelo.mjs`: DEMO sin POST, REAL con POST + WSS, duplicados, desconocidos, obsoletos, reconexión, caída de WSS, FPS).
 
 ## Práctica 4.3 · Plataforma comercial
 
@@ -214,6 +263,7 @@ control-iot-excavadora/
 | `assets/js/VistaCuenta.js` | Mi cuenta del comprador |
 | `assets/js/EditorDemos.js` | Editor de demos con pasos ordenados |
 | `assets/js/Dom.js` | Ayudantes de DOM seguros (textContent) |
+| `assets/js/gemelo/*` · `assets/css/gemelo.css` | Gemelo digital 3D (práctica 5.4, ver arriba) |
 
 ## Integración con la API (AWS)
 | Uso | Método y ruta |

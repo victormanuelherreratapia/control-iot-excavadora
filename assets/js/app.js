@@ -306,15 +306,21 @@ class AplicacionControl {
 
     document.getElementById("btnIniciarDemo").addEventListener("click", () => {
       if (this.#gemelo?.simulando) {
-        // Las secuencias DEMO guardadas en RDS mueven la unidad FÍSICA: no se permiten con el simulador
-        this.#ui.aviso("El gemelo está en DEMO (simulador). Para ejecutar una secuencia de RDS arma el modo REAL en la pestaña Gemelo.", "alerta", 6000);
+        // Simulador: se LEEN los pasos de la DEMO en RDS (solo GET) y se reproducen en el gemelo;
+        // no se llama a /iniciar, así que la unidad física no se mueve
+        const sel = document.getElementById("demoSelect");
+        this.#mando.cancelar();
+        this.#gemelo.ejecutarDemoSimulada(Number(sel.value), sel.selectedOptions[0]?.textContent ?? sel.value);
         return;
       }
       this.#mando.cancelar();
       this.#efectos.detenerReversa();
       this.#demo.iniciar();
     });
-    document.getElementById("btnCancelarDemo").addEventListener("click", () => { this.#demo.cancelar().catch(() => {}); });
+    document.getElementById("btnCancelarDemo").addEventListener("click", () => {
+      if (this.#gemelo?.demoSimulada) { this.#gemelo.cancelarDemoSimulada("cancelada por el usuario"); return; }
+      this.#demo.cancelar().catch(() => {});
+    });
     document.getElementById("demoSelect").addEventListener("change", () => this.#demo.actualizarBotones());
 
     // Si la pestaña pierde el foco, se suelta lo que esté presionado
@@ -473,6 +479,9 @@ class AplicacionControl {
       presionar: (nombre, duenio) => this.#iniciarMovimiento(nombre, duenio),
       soltar: (duenio) => this.#terminarMovimiento(duenio),
       detenerTodo: (motivo) => this.#detenerTodo(motivo),
+      leerDemo: (idDemo) => this.#api.get(`/api/v1/demos/${idDemo}`),
+      nombreComando: (id) => this.#comandos.nombrePorId(id),
+      actualizarBotonesDemo: () => this.#demo.actualizarBotones(),
       requisitosReal: () => {
         const f = [];
         if (!this.#wsEnLinea) f.push("WebSocket en línea");

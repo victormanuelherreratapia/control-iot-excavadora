@@ -39,6 +39,8 @@ const RASTRO_MAX = 800;
 export class VistaGemelo {
   // dependencias
   #ui; #idVehiculo; #solicitar; #presionar; #soltar; #detenerTodo; #requisitosReal; #alCambiarModo;
+  #leerDemo; #nombreComando; #actualizarBotonesDemo;
+  #demoSim = null;             // {token, nombre} secuencia reproducida en el simulador
   // estado
   #simulando = true;
   #estado = Mov.estadoInicial();
@@ -59,7 +61,10 @@ export class VistaGemelo {
   #seguir = true;
   #$ = (id) => document.getElementById(id);
 
-  constructor({ ui, idVehiculo, solicitar, presionar, soltar, detenerTodo, requisitosReal, alCambiarModo }) {
+  constructor({ ui, idVehiculo, solicitar, presionar, soltar, detenerTodo, requisitosReal, alCambiarModo, leerDemo, nombreComando, actualizarBotonesDemo }) {
+    this.#leerDemo = leerDemo;
+    this.#nombreComando = nombreComando;
+    this.#actualizarBotonesDemo = actualizarBotonesDemo ?? (() => {});
     this.#ui = ui;
     this.#idVehiculo = idVehiculo;
     this.#solicitar = solicitar;
@@ -71,6 +76,89 @@ export class VistaGemelo {
   }
 
   get simulando() { return this.#simulando; }
+  get demoSimulada() { return this.#demoSim !== null; }
+
+  // =================== DEMO de RDS reproducida en el simulador ===================
+
+  /**
+   * Lee los pasos de la DEMO guardada en RDS (GET /api/v1/demos/{id}, solo lectura)
+   * y los reproduce en el gemelo con su duracion_ms y pausa_ms. No llama a
+   * /iniciar: la unidad física NO se mueve.
+   */
+  async ejecutarDemoSimulada(idDemo, etiqueta) {
+    if (!this.#simulando) return;
+    if (this.#demoSim) { this.#ui.aviso("Ya hay una DEMO simulada en curso.", "alerta"); return; }
+    if (!idDemo) { this.#ui.aviso("Selecciona una DEMO.", "alerta"); return; }
+    const token = {};
+    this.#demoSim = { token, nombre: etiqueta };
+    this.#pintarDemo(`Leyendo pasos de «${etiqueta}» en RDS…`, 0);
+    let pasos;
+    try {
+      const d = await this.#leerDemo(idDemo);
+      pasos = (Array.isArray(d?.pasos) ? d.pasos : [])
+        .slice().sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
+        .map((p) => ({
+          nombre: this.#nombreComando(p.id_comando) ?? p.comando ?? p.nombre_comando ?? p.nombre,
+          duracion: Math.min(5000, Math.max(100, Number(p.duracion_ms) || 800)),
+          pausa: Math.min(3000, Math.max(0, Number(p.pausa_ms) || 0)),
+        }));
+    } catch (e) {
+      this.#terminarDemo(`No se pudo leer la DEMO: ${e.message}`);
+      return;
+    }
+    if (!pasos.length) { this.#terminarDemo("La DEMO no tiene pasos."); return; }
+    await this.#reproducir(token, etiqueta, pasos, "DEMO RDS simulada");
+  }
+
+  cancelarDemoSimulada(motivo = "cancelada") {
+    if (!this.#demoSim) return;
+    Mov.detener(this.#estado);
+    this.#terminarDemo(`DEMO simulada ${motivo}.`);
+  }
+
+  async #reproducir(token, etiqueta, pasos, tipo) {
+    const total = pasos.reduce((a, p) => a + p.duracion + p.pausa, 0);
+    this.#ui.iniciarAccion(`${tipo} · ${etiqueta} · SIMULADO (sin API)`);
+    this.#ui.fijarEtapa("api", null);
+    this.#ui.fijarEtapa("evento", null);
+    this.#registrar(`${tipo} «${etiqueta}»: ${pasos.length} pasos, ${(total / 1000).toFixed(1)} s`, "ok");
+    let hecho = 0;
+    for (let i = 0; i < pasos.length; i++) {
+      if (this.#demoSim?.token !== token || !this.#simulando) return;
+      const p = pasos[i];
+      if (MAPA_COMANDOS[p.nombre]) {
+        Mov.ordenar(this.#estado, p.nombre, Date.now(), p.duracion);
+        this.#aplicarOrden(p.nombre, `${tipo} ${i + 1}/${pasos.length}`, "DEMO");
+      } else {
+        this.#registrar(`Paso ${i + 1}: «${p.nombre ?? "?"}» sin equivalente en el gemelo, se omite`, "rechazado");
+      }
+      this.#pintarDemo(`${etiqueta} · paso ${i + 1}/${pasos.length}: ${ETIQUETAS[p.nombre] ?? p.nombre ?? "?"} (simulado)`, (hecho / total) * 100);
+      await new Promise((r) => setTimeout(r, p.duracion + p.pausa));
+      hecho += p.duracion + p.pausa;
+    }
+    if (this.#demoSim?.token !== token) return;
+    Mov.detener(this.#estado);
+    this.#terminarDemo(`DEMO simulada «${etiqueta}» terminada.`, 100);
+  }
+
+  #pintarDemo(texto, pct) {
+    const est = document.getElementById("demoEstado");
+    if (est) est.textContent = texto;
+    const barra = document.getElementById("demoBarra");
+    if (barra) barra.style.width = `${Math.round(pct)}%`;
+    document.getElementById("demoProgreso")?.setAttribute("aria-valuenow", String(Math.round(pct)));
+    const ini = document.getElementById("btnIniciarDemo"), can = document.getElementById("btnCancelarDemo");
+    if (ini) ini.disabled = true;
+    if (can) can.disabled = false;
+  }
+
+  #terminarDemo(texto, pct = 0) {
+    this.#demoSim = null;
+    this.#pintarDemo(texto, pct);
+    this.#registrar(texto, pct === 100 ? "ok" : "stop");
+    this.#actualizarBotonesDemo();
+    setTimeout(() => { if (!this.#demoSim) this.#pintarDemo("Sin DEMO en ejecución.", 0), this.#actualizarBotonesDemo(); }, 4000);
+  }
 
   iniciar() {
     this.#conectarDom();
@@ -92,6 +180,22 @@ export class VistaGemelo {
   /** Simulador (solo DEMO): lo invoca ServicioComandos en lugar de la API. */
   simular(nombre, fuente) {
     if (!this.#simulando) return false;
+    if (nombre === "DEMO_CONTROL") {
+      // Demo interna del firmware: en el simulador se reproduce una secuencia equivalente
+      if (this.#demoSim) return false;
+      const token = {};
+      this.#demoSim = { token, nombre: "Demo del control" };
+      const s = (nombre, duracion, pausa = 200) => ({ nombre, duracion, pausa });
+      this.#reproducir(token, "Demo del control", [
+        s("LED", 300), s("AVANZAR", 1500), s("GIRAR_IZQUIERDA", 1200), s("SUBIR_BRAZO", 1200),
+        s("ABRIR_PALA", 1500), s("BAJAR_BRAZO", 1200), s("CERRAR_PALA", 1500), s("GIRAR_DERECHA", 1200),
+        s("RETROCEDER", 1500), s("SONIDO", 600), s("LED", 300, 0),
+      ], "Demo del control simulada");
+      return true;
+    }
+    if (this.#demoSim && nombre !== "SONIDO" && nombre !== "LED") {
+      this.cancelarDemoSimulada(nombre === "DETENER" ? "detenida" : "interrumpida por control manual");
+    }
     if (!MAPA_COMANDOS[nombre]) {
       this.#registrar(`Simulador: «${nombre}» no tiene equivalente en el gemelo`, "rechazado");
       return false;
@@ -148,6 +252,7 @@ export class VistaGemelo {
   /** STOP/DETENER de cualquier fuente (lo llama #detenerTodo de CONTROL). */
   marcarStop(fuente) {
     this.#stopHasta = performance.now() + 2500;
+    if (this.#demoSim) this.cancelarDemoSimulada("detenida por STOP");
     if (this.#simulando) Mov.detener(this.#estado);
     this.#registrar(`STOP · ${fuente}`, "stop");
     this.#pintarIndicadores();
@@ -173,6 +278,7 @@ export class VistaGemelo {
       this.#pintarModo();
       return;
     }
+    this.cancelarDemoSimulada("cancelada al pasar a REAL");
     Mov.detener(this.#estado);
     this.#simulando = false;
     this.#filtro.reiniciar();

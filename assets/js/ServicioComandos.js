@@ -49,6 +49,12 @@ export class ServicioComandos {
 
   existe(nombre) { return this.#catalogo.has(nombre); }
 
+  /** Nombre del comando a partir de su id_comando (pasos de las DEMO de RDS). */
+  nombrePorId(id) {
+    for (const [nombre, c] of this.#catalogo) if (Number(c.id_comando) === Number(id)) return nombre;
+    return null;
+  }
+
   /**
    * 5.4 · Gemelo digital. Con simulador (modo DEMO del gemelo) TODA orden de
    * cualquier modalidad se simula localmente: no se llama a la API ni se mueve

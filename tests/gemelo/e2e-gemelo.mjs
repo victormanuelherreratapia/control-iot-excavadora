@@ -5,12 +5,12 @@ const RAIZ = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../.
 const tipos = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".glb": "model/gltf-binary" };
 const srv = http.createServer((q, r) => { let f = path.join(RAIZ, decodeURIComponent(q.url.split("?")[0])); if (f.endsWith("/")) f += "index.html"; fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "Content-Type": tipos[path.extname(f)] ?? "application/octet-stream" }); r.end(d); }); }).listen(5640);
 const API = "https://vehiculoiot-victor.duckdns.org";
-const NOMBRES = ["AVANZAR","RETROCEDER","GIRAR_IZQUIERDA","GIRAR_DERECHA","SUBIR_BRAZO","BAJAR_BRAZO","ABRIR_PALA","CERRAR_PALA","SONIDO","LED","DETENER"];
+const NOMBRES = ["AVANZAR","RETROCEDER","GIRAR_IZQUIERDA","GIRAR_DERECHA","SUBIR_BRAZO","BAJAR_BRAZO","ABRIR_PALA","CERRAR_PALA","SONIDO","LED","DETENER","DEMO_CONTROL"];
 const CAT = NOMBRES.map((n, i) => ({ id_comando: i + 1, codigo: String(i + 1), nombre: n, activo: 1, descripcion: n }));
 const utc = (ms = Date.now()) => new Date(ms).toISOString().replace("Z", "").slice(0, 23);
 let posts = [], ws = null, wsAuto = true;
 const resultados = [];
-const ok = (nombre, cond, extra = "") => { resultados.push(`${cond ? "PASA" : "FALLA"} · ${nombre} ${extra}`); };
+const ok = (nombre, cond, extra = "") => { const l = `${cond ? "PASA" : "FALLA"} · ${nombre} ${extra}`; resultados.push(l); console.log(l); };
 
 const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
@@ -24,6 +24,10 @@ await ctx.route(`${API}/**`, async (r) => {
   if (p === "/api/v1/vehiculos/1") return j({ id_vehiculo: 1, nombre: "Excavadora 970 TOP", tipo: "excavadora" });
   if (p === "/api/v1/vehiculos/1/comandos") return j(CAT);
   if (p === "/api/v1/vehiculos/1/demos") return j([{ id_demo: 1, nombre: "Demo 1", activo: 1 }]);
+  if (p === "/api/v1/demos/1") return j({ id_demo: 1, nombre: "Demo 1", pasos: [
+    { orden: 1, id_comando: 1, duracion_ms: 1000, pausa_ms: 100 }, { orden: 2, id_comando: 3, duracion_ms: 800, pausa_ms: 100 },
+    { orden: 3, id_comando: 5, duracion_ms: 800, pausa_ms: 0 } ] });
+  if (p.endsWith("/iniciar")) { posts.push("INICIAR_DEMO"); return j({ ok: true }); }
   if (p === "/api/v1/vehiculos/1/estado") return j({ id_vehiculo: 1, ultimo_comando: null });
   if (p === "/api/v1/vehiculos/1/historial") return j([]);
   if (p === "/api/v1/movimientos/individual" && m === "POST") {
@@ -44,6 +48,7 @@ await ctx.addInitScript(() => {
 const page = await ctx.newPage();
 const errores = []; page.on("pageerror", (e) => errores.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
 const txt = (id) => page.$eval(`#${id}`, (e) => e.textContent);
+const estadoXZ = async () => { const t = await txt("g3IndOdometria"); return [Number(t.match(/x (-?[\d.]+)/)?.[1]), Number(t.match(/z (-?[\d.]+)/)?.[1])]; };
 const estadoX = async () => Number((await txt("g3IndOdometria")).match(/x (-?[\d.]+)/)?.[1] ?? NaN);
 const espera = (ms) => page.waitForTimeout(ms);
 const mantener = async (cmd, ms) => { await page.locator(`[data-g3-cmd="${cmd}"]`).scrollIntoViewIfNeeded(); const bx = await page.locator(`[data-g3-cmd="${cmd}"]`).boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await espera(ms); await page.mouse.up(); };
@@ -86,9 +91,17 @@ await page.keyboard.press("Escape"); await espera(150); const xs = await estadoX
 ok("STOP (Esc) detiene en DEMO", Math.abs((await estadoX()) - xs) < 0.01 && (await txt("g3IndStop")).includes("STOP"), await txt("g3IndStop"));
 // DEMO de RDS bloqueada en simulador
 await page.click("#tabControl"); await espera(300);
+const xd0 = await estadoX();
 await page.evaluate(() => { const b = document.getElementById("btnIniciarDemo"); b.disabled = false; b.click(); });
-await espera(300);
-ok("Secuencia DEMO de RDS bloqueada con simulador", (await page.textContent("#toastZona")).includes("simulador"));
+await espera(1000);
+ok("DEMO de RDS reproducida en el simulador", (await page.textContent("#demoEstado")).includes("simulado"), await page.textContent("#demoEstado"));
+await espera(3200);
+ok("DEMO simulada terminada sin llamar a /iniciar ni mover la unidad", !posts.includes("INICIAR_DEMO") && posts.length === 0 && (await page.textContent("#demoEstado")).includes("terminada"), await page.textContent("#demoEstado"));
+await page.locator('button:has-text("Demo del control")').first().click();
+await espera(1500);
+ok("Demo del control (firmware) simulada", (await page.textContent("#demoEstado")).includes("Demo del control"), await page.textContent("#demoEstado"));
+await page.evaluate(() => document.getElementById("btnCancelarDemo").click()); await espera(300);
+ok("Cancelar DEMO simulada", (await page.textContent("#demoEstado")).includes("cancelada"));
 await page.click("#tabGemelo"); await espera(500);
 
 // ===== REAL =====
@@ -98,10 +111,10 @@ await espera(600);
 await page.click("#g3BtnReal"); await espera(400);
 ok("Modo REAL armado", (await txt("g3IndModo")).includes("REAL") && (await txt("g3IndPose")).includes("Estimada"));
 posts = [];
-const xr0 = await estadoX();
+const xr0 = await estadoXZ();
 await mantener("AVANZAR", 1500); await espera(1200);
-const xr1 = await estadoX();
-ok("REAL: POST a la API y animación por WSS", posts.includes("AVANZAR") && xr1 - xr0 > 0.03, `POST=${posts.join(",")} Δx=${(xr1 - xr0).toFixed(3)}`);
+const xr1 = await estadoXZ(); const dr = Math.hypot(xr1[0] - xr0[0], xr1[1] - xr0[1]);
+ok("REAL: POST a la API y animación por WSS", posts.includes("AVANZAR") && dr > 0.03, `POST=${posts.join(",")} distancia=${dr.toFixed(3)} m`);
 ok("Latencia medida", /ms/.test(await txt("g3IndLatencia")), `${await txt("g3IndLatencia")} · WSS→render ${await txt("g3IndWssRender")}`);
 await page.screenshot({ path: `${OUT}/04_real.png` });
 // Filtro: duplicado, desconocido, otra unidad, viejo, fuera de orden
@@ -141,6 +154,6 @@ await page.setViewportSize({ width: 390, height: 844 }); await espera(1200);
 await page.screenshot({ path: `${OUT}/07_movil.png`, fullPage: false });
 await page.click("#tabControl"); await espera(800);
 await page.screenshot({ path: `${OUT}/08_movil_control.png` });
-console.log(resultados.join("\n"));
+
 console.log("errores:", errores.filter((e) => !/ERR_|Failed to load resource|bootstrap/i.test(e)));
 await b.close(); srv.close();

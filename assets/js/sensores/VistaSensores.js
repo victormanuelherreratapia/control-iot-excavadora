@@ -377,8 +377,8 @@ export class VistaSensores {
     const txt = $("sCalibracion");
     if (!c || c.muestras < 8) {
       txt.textContent = "No llegaron suficientes lecturas. Intenta de nuevo.";
-    } else if (c.dispersion > 4) {
-      txt.textContent = `Te moviste durante la calibración (±${c.dispersion.toFixed(1)}°). Mantén el teléfono quieto y repite.`;
+    } else if (c.dispersion > CONFIG.CALIBRACION_DISPERSION_MAX) {
+      txt.textContent = `Te moviste durante la calibración (±${c.dispersion.toFixed(1)}°). Apoya los codos o deja el teléfono sobre la mesa y repite.`;
     } else {
       this.#calibracion = c;
       this.#ejeAnterior = null;

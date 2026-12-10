@@ -107,7 +107,7 @@ body.gemelo-real .g3-real { border-color: var(--amarillo); }
 .g3-registro li[data-tipo="real"] { border-left-color: var(--amarillo); }
 
 /* Mini gemelo flotante */
-.g3-mini { position: fixed; right: .75rem; bottom: .75rem; width: 260px; height: 170px; z-index: 1050; border-radius: 12px;
+.g3-mini { position: fixed; right: .75rem; bottom: .75rem; width: 340px; height: 220px; z-index: 1050; border-radius: 12px;
   overflow: hidden; border: 2px solid var(--borde); background: #1d2127; box-shadow: 0 10px 30px rgba(0,0,0,.45); cursor: pointer; }
 .g3-mini[hidden] { display: none; }
 .g3-mini-cerrar { position: absolute; top: .25rem; right: .25rem; z-index: 1; width: 1.7rem; height: 1.7rem; border-radius: 7px;
@@ -117,4 +117,7 @@ body.gemelo-real .g3-mini { border-color: var(--amarillo); }
 body.sin-unidad .g3-mini { display: none !important; }
 /* En SENSORES y VOZ la barra «Mantén para mover» / STOP va fija abajo:
    el mini gemelo sube para no tapar nunca el botón STOP */
-body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { bottom: 7rem; width: 220px; height: 145px; }
+body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { bottom: 7rem; width: 300px; height: 195px; }
+@media (max-width: 600px) {
+  body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-mini { width: 170px; height: 115px; bottom: 6.6rem; right: .5rem; }
+}

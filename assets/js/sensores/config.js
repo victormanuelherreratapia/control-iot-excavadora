@@ -39,6 +39,10 @@ export const CONFIG = Object.freeze({
   }),
 
   CALIBRACION_MS: 1200,
+  // Desviación máxima de una muestra respecto al promedio durante la calibración.
+  // Con el teléfono en la mano hay temblor natural de ±5°; 8° sigue por debajo
+  // del umbral de los gestos (10°), así que el neutro sigue siendo confiable.
+  CALIBRACION_DISPERSION_MAX: 8,
 });
 
 /** Símbolos que producen los motores = nombres reales del catálogo. */

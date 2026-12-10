@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { construirExcavadora, enlazarNodos, aplicarPose } from "./twin-model.js";
 import * as Mov from "./twin-motion.js";
 import { FiltroEventos, horaEvento } from "./twin-sync.js";
@@ -27,9 +28,10 @@ const ETIQUETAS = {
   SUBIR_BRAZO: "Subir brazo", BAJAR_BRAZO: "Bajar brazo", ABRIR_PALA: "Giro plataforma izq.",
   CERRAR_PALA: "Giro plataforma der.", SONIDO: "Sonido", LED: "LED", DETENER: "DETENER",
 };
-const OBJETIVO = new THREE.Vector3(0.04, 0.045, 0);           // centro visual del modelo
+const OBJETIVO = new THREE.Vector3(0.055, 0.05, 0);           // centro visual del modelo (con el brazo)
 const VISTAS = {
-  diag:    [0.25, 0.16, 0.28],
+  diag:    [0.235, 0.14, 0.25],
+  mini:    [0.235, 0.15, 0.28],
   lateral: [0.04, 0.07, 0.46],
   frente:  [0.46, 0.09, 0.02],
   arriba:  [0.0401, 0.55, 0.0001],
@@ -492,16 +494,21 @@ export class VistaGemelo {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.95;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.domElement.className = "g3-lienzo";
     r.domElement.setAttribute("aria-label", "Gemelo digital 3D de la excavadora");
     r.domElement.setAttribute("role", "img");
 
     this.#escena = new THREE.Scene();
-    this.#escena.background = new THREE.Color(0x1d2127);
-    this.#escena.fog = new THREE.Fog(0x1d2127, 1.2, 3.2);
-    this.#escena.add(new THREE.HemisphereLight(0xffffff, 0x6d5d4b, 1.15));
-    this.#sol = new THREE.DirectionalLight(0xffffff, 2.3);
+    this.#escena.background = this.#cielo();
+    this.#escena.fog = new THREE.Fog(0x2a2f37, 1.4, 3.6);
+    // Reflejos suaves de estudio: el metal (cucharón, pasadores) y la pintura se ven con volumen
+    const pmrem = new THREE.PMREMGenerator(r);
+    this.#escena.environment = pmrem.fromScene(new RoomEnvironment(r), 0.04).texture;
+    pmrem.dispose();
+    this.#escena.add(new THREE.HemisphereLight(0xffffff, 0x6d5d4b, 0.45));
+    this.#sol = new THREE.DirectionalLight(0xfff4e0, 2.1);
     this.#sol.position.set(0.25, 0.42, 0.3);
     this.#sol.castShadow = true;
     Object.assign(this.#sol.shadow.camera, { left: -0.32, right: 0.32, top: 0.32, bottom: -0.32, near: 0.01, far: 2 });
@@ -509,11 +516,11 @@ export class VistaGemelo {
     this.#sol.shadow.bias = -0.0005;
     this.#escena.add(this.#sol, this.#sol.target);
 
-    const piso = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x8c7a63, roughness: 0.92 }));
+    const piso = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x7a6a55, roughness: 0.95, envMapIntensity: 0.15 }));
     piso.rotation.x = -Math.PI / 2;
     piso.receiveShadow = true;
     this.#escena.add(piso);
-    const rejilla = new THREE.GridHelper(4, 80, 0x5b4e3f, 0x75664f);   // celdas de 5 cm
+    const rejilla = new THREE.GridHelper(4, 80, 0x9a8668, 0x8a7760);   // celdas de 5 cm
     rejilla.position.y = 0.0004;
     this.#escena.add(rejilla);
 
@@ -554,6 +561,10 @@ export class VistaGemelo {
       this.#nodos = enlazarNodos(raiz);
       this.#escena.add(raiz);
     }
+    // reflejo del entorno moderado: el color de la pintura no se «lava»
+    this.#nodos.raiz.traverse((o) => {
+      if (o.isMesh && o.material && "envMapIntensity" in o.material) o.material.envMapIntensity = o.material.metalness > 0.2 ? 0.55 : 0.3;
+    });
     this.#$("g3IndModelo").textContent = origen === "GLB" ? `GLB ${(bytes / 1048576).toFixed(2)} MB · nodos verificados` : "Procedural (respaldo)";
     this.#cargando = false;
     carga.hidden = true;
@@ -565,6 +576,19 @@ export class VistaGemelo {
     this.#ultimoFrame = performance.now();
     this.#fpsDesde = this.#ultimoFrame;
     requestAnimationFrame((t) => this.#bucle(t));      // ÚNICO bucle de animación
+  }
+
+  /** Fondo con degradado (cielo de taller): da profundidad sin costo de render. */
+  #cielo() {
+    const c = document.createElement("canvas");
+    c.width = 4; c.height = 256;
+    const g = c.getContext("2d");
+    const d = g.createLinearGradient(0, 0, 0, 256);
+    d.addColorStop(0, "#151a21"); d.addColorStop(0.55, "#2f3742"); d.addColorStop(1, "#4a4237");
+    g.fillStyle = d; g.fillRect(0, 0, 4, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
   }
 
   #visible() {
@@ -581,7 +605,10 @@ export class VistaGemelo {
     if (!this.#renderer) { this.#asegurarEscena(); return; }
     const destino = enGemelo ? this.#$("g3Escena") : mini;
     const lienzo = this.#renderer.domElement;
-    if (lienzo.parentElement !== destino) destino.prepend(lienzo);
+    if (lienzo.parentElement !== destino) {
+      destino.prepend(lienzo);
+      this.#vistaCamara(enGemelo ? "diag" : "mini");     // el mini usa una toma más cercana
+    }
     this.#controles.enabled = enGemelo;
     this.#redimensionar();
   }

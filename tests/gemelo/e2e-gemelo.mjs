@@ -119,7 +119,8 @@ ok("Cancelar DEMO simulada", (await page.textContent("#demoEstado")).includes("c
 await page.click("#tabGemelo"); await espera(500);
 
 // ===== REAL =====
-ok("REAL deshabilitado sin autorización", await page.$eval("#g3BtnReal", (e) => e.disabled));
+await page.click("#g3BtnReal"); await espera(500);
+ok("REAL sin autorización: no se arma y lleva al panel", (await txt("g3IndModo")).includes("DEMO") && await page.$eval(".g3-real", (e) => e.classList.contains("g3-resaltar")));
 for (const id of ["g3ChkZona", "g3ChkParo", "g3ChkWatchdog"]) await page.check(`#${id}`);
 await espera(600);
 await page.click("#g3BtnReal"); await espera(400);

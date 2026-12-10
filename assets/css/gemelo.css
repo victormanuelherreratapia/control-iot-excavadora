@@ -138,3 +138,7 @@ body.vista-sensores .g3-mini, body.vista-voz .g3-mini, body.vista-gestos .g3-min
 @media (min-width: 992px) {
   .g3-escena { aspect-ratio: auto; height: min(70vh, 760px); }
 }
+/* REAL sin autorizar: se ve apagado pero sí responde (lleva al panel de autorización) */
+.g3-btn-modo.bloqueado { opacity: .5; }
+.g3-real.g3-resaltar { animation: g3Resaltar 1.6s ease-out 1; }
+@keyframes g3Resaltar { 0%, 40% { box-shadow: 0 0 0 3px var(--amarillo); } 100% { box-shadow: 0 0 0 0 transparent; } }

@@ -277,6 +277,12 @@ export class VistaGemelo {
     const faltas = this.#faltasReal();
     if (faltas.length) {
       this.#ui.aviso(`Para el modo REAL falta: ${faltas.join(", ")}.`, "alerta", 6000);
+      // lleva al panel de autorización y lo resalta
+      const panel = document.querySelector(".g3-real");
+      panel?.scrollIntoView({ behavior: "smooth", block: "center" });
+      panel?.classList.remove("g3-resaltar");
+      void panel?.offsetWidth;
+      panel?.classList.add("g3-resaltar");
       this.#pintarModo();
       return;
     }
@@ -422,7 +428,7 @@ export class VistaGemelo {
     this.#$("g3Faltas").textContent = sim
       ? (faltas.length ? `Para REAL falta: ${faltas.join(" · ")}` : "Listo para armar REAL.")
       : "REAL armado: el gemelo solo se mueve con eventos WSS válidos.";
-    this.#$("g3BtnReal").disabled = sim && faltas.length > 0;
+    this.#$("g3BtnReal").classList.toggle("bloqueado", sim && faltas.length > 0);
     document.body.classList.toggle("gemelo-real", !sim);
     const chip = this.#$("g3ChipModo");
     chip.hidden = false;
@@ -464,7 +470,7 @@ export class VistaGemelo {
     ind.textContent = stop ? "STOP aplicado" : (this.#estado.activo ? "En movimiento" : "Detenido");
     if (!this.#simulando) this.#pintarModo();     // los requisitos de REAL pueden cambiar
     else this.#$("g3Faltas").textContent = (() => { const f = this.#faltasReal(); return f.length ? `Para REAL falta: ${f.join(" · ")}` : "Listo para armar REAL."; })();
-    if (this.#simulando) this.#$("g3BtnReal").disabled = this.#faltasReal().length > 0;
+    if (this.#simulando) this.#$("g3BtnReal").classList.toggle("bloqueado", this.#faltasReal().length > 0);
   }
 
   #aplicarOrden(codigo, modo, fuente) {
